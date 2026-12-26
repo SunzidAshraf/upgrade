@@ -5,6 +5,7 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 export default defineConfig(({ mode }) => ({
   base: "./",
   build: { target: ["chrome105", "firefox110", "safari15.4"], chunkSizeWarningLimit: 600 },
+  worker: { format: "es" },
   define: { __VERSION__: JSON.stringify(version) },
   // The Android app ships every file inside the APK, so it needs no offline cache.
   plugins: mode === "android" ? [] : [

@@ -151,8 +151,9 @@ export const StepForm = ({ x }: { x?: Row<"steps"> }) => {
 };
 export const ExperimentForm = ({ x }: { x?: Row<"experiments"> }) => {
   const { today } = useApp();
-  return <Form title={x ? "Edit experiment" : "New experiment"} fields={[{ k: "title", label: "What did you try?", required: true, value: x?.title }, { k: "settings", label: "Settings", type: "area", value: x?.settings }, { k: "result", label: "Result", type: "area", value: x?.result }, { k: "date", label: "Date", type: "date", required: true, value: x?.date ?? today }]}
-    save={(w, v) => w.put("experiments", { id: x?.id ?? uid(), title: v.title, settings: v.settings, result: v.result, date: v.date })} remove={x && { label: "Delete experiment", run: (w) => w.del("experiments", x.id) }} />;
+  return <Form title={x ? "Edit experiment" : "New experiment"} fields={[{ k: "title", label: "What did you try?", required: true, value: x?.title }, { k: "settings", label: "Settings", type: "area", value: x?.settings }, { k: "result", label: "Result", type: "area", value: x?.result }, { k: "score", label: "Main score, if any", type: "number", half: true, value: x?.score }, { k: "date", label: "Date", type: "date", required: true, half: true, value: x?.date ?? today }]}
+    note="Use the same measure every time, such as accuracy. Two or more scores make a chart."
+    save={(w, v) => w.put("experiments", { ...(v.score === "" ? {} : { score: num(v.score) }), id: x?.id ?? uid(), title: v.title, settings: v.settings, result: v.result, date: v.date })} remove={x && { label: "Delete experiment", run: (w) => w.del("experiments", x.id) }} />;
 };
 export const ChapterForm = ({ x }: { x?: Row<"chapters"> }) => {
   const { d } = useApp();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { routinePdf } from "./routine";
 
 // Monday 8 February 2027, 2:00 PM. Only the date is fixed; timers still run.
 const NOW = new Date(2027, 1, 8, 14, 0);
@@ -13,8 +14,10 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
 
-const demo = async (page: Page) => { await page.goto("/"); await page.getByRole("button", { name: "Try it with made-up data" }).click(); await expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible(); };
-const personal = async (page: Page, who = "Master’s or research") => { await page.goto("/"); await page.getByRole("button", { name: "Start" }).click(); await page.getByRole("button", { name: who }).click(); await expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible(); };
+// Safari's engine writes slowly on Windows. A real hang still fails, because “Try again” replaces the logo after 8 seconds.
+const opened = (page: Page) => expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible({ timeout: 12000 });
+const demo = async (page: Page) => { await page.goto("/"); await page.getByRole("button", { name: "Try it with made-up data" }).click(); await opened(page); };
+const personal = async (page: Page, who = "Master’s or research") => { await page.goto("/"); await page.getByRole("button", { name: "Start" }).click(); await page.getByRole("button", { name: who }).click(); await opened(page); };
 const show = async (page: Page, route: string) => { await page.evaluate((r) => { location.hash = r; }, route); await page.waitForFunction((r) => location.hash === `#${r}`, route); };
 const add = async (page: Page, what: string) => { await page.locator("nav .add").click(); await page.locator(".pick button", { hasText: what }).click(); };
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -52,6 +55,13 @@ for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841]
       await page.getByRole("button", { name: "Finish meeting" }).click();
       const box = (await dialog(page).getByRole("button", { name: "Save", exact: true }).boundingBox())!;
       if (box.y + box.height > h) bad.push(`Save button is below the screen: ${Math.round(box.y + box.height)} of ${h}`);
+      await dialog(page).getByRole("button", { name: "Cancel" }).click();
+      await show(page, "week");
+      await page.locator("#routine").setInputFiles(routinePdf());
+      await dialog(page).getByRole("checkbox").first().click();
+      const add = (await dialog(page).getByRole("button", { name: "Add 1" }).boundingBox())!;
+      if (add.y + add.height > h) bad.push("The Add button of the class list is below the screen");
+      bad.push(...(await dialog(page).evaluate((e) => [...(e.scrollWidth > e.clientWidth ? ["the class list is too wide"] : []), ...[...e.querySelectorAll("button,input,select")].filter((b) => b.getBoundingClientRect().height < 40).map((b) => `small target in the class list: ${b.textContent}`)])));
       expect(bad).toEqual([]);
     });
 test("follows the theme choice, whatever the device uses", async ({ page }) => {
@@ -179,6 +189,7 @@ test("hidden sections disappear everywhere and come back", async ({ page }) => {
   await show(page, "research");
   await expect(page.locator(".seg button")).toHaveText(["Papers", "Thesis"]);
   await show(page, "sections");
+  await expect(page.getByRole("switch", { name: "Assignments" })).toBeVisible();
   // Two taps at the same moment: neither may be lost.
   await page.evaluate(() => { for (const n of ["Research groups", "Assignments"]) [...document.querySelectorAll<HTMLElement>("[role=switch]")].find((e) => e.innerText === n)!.click(); });
   await show(page, "research");
@@ -228,4 +239,67 @@ test("works offline after the first visit, and keeps the demo apart", async ({ p
   await page.getByRole("button", { name: "Leave the demo" }).click();
   await personal(page);
   await expect(page.getByRole("checkbox", { name: "Mine" })).toBeVisible();
+});
+test("adds classes from a routine PDF, warns about clashes, and can undo", async ({ page }) => {
+  await personal(page);
+  await show(page, "week");
+  await page.locator("#routine").setInputFiles({ name: "x.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") });
+  await expect(page.getByRole("status")).toContainText("could not be read");
+  await page.locator("#routine").setInputFiles(routinePdf());
+  await expect(dialog(page).getByRole("checkbox")).toHaveCount(30);
+  await expect(dialog(page).getByRole("heading", { name: "Which are yours?" })).toBeFocused();
+  await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Tick the classes");
+  await dialog(page).getByLabel("Find a course").fill("monday");
+  await expect(dialog(page).getByRole("checkbox")).toHaveCount(5);
+  await dialog(page).getByRole("checkbox", { name: /^TST702 Generative Machine Learning/ }).click();
+  await dialog(page).getByRole("checkbox", { name: /^TST708/ }).click();
+  await expect(dialog(page).getByText("Same time as TST702 Generative Machine Learning")).toBeVisible();
+  await dialog(page).getByRole("checkbox", { name: /^TST708/ }).click();
+  await dialog(page).getByLabel("Find a course").fill("TST703");
+  await dialog(page).getByRole("checkbox").click();
+  await dialog(page).getByLabel("Each class lasts").selectOption("80");
+  await dialog(page).getByRole("button", { name: "Add 2" }).click();
+  await expect(page.getByRole("button", { name: /6:30 PM.*TST702 Generative Machine Learning.*Until 7:50 PM/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tuesday" })).toBeVisible();
+  await page.locator("#routine").setInputFiles(routinePdf());
+  await expect(dialog(page).getByRole("checkbox", { name: /TST702.*Already in your week/ })).toBeDisabled();
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Your week is empty.")).toBeVisible();
+});
+test("makes a calendar file", async ({ page }) => {
+  await demo(page);
+  await show(page, "reminders");
+  await page.getByRole("button", { name: "Add to your calendar" }).click();
+  await expect(dialog(page).getByLabel("Classes repeat until")).toHaveValue("2027-05-09");
+  await dialog(page).getByLabel("Classes repeat until").fill("2027-05-20");
+  const [file] = await Promise.all([page.waitForEvent("download"), dialog(page).getByRole("button", { name: "Get the file" }).click()]);
+  expect(file.suggestedFilename()).toBe("UpGrade-calendar-2027-02-08.ics");
+  const text = readFileSync((await file.path())!, "utf8");
+  expect(text).toContain("SUMMARY:Exam: CSE711 Quiz 2");
+  expect(text).toContain("UNTIL=20270520T235900");
+  await expect(dialog(page)).toBeHidden();
+});
+test("weeks ahead and experiment scores", async ({ page }) => {
+  await demo(page);
+  await show(page, "upcoming");
+  await expect(page.locator(".row", { hasText: "This week" })).toContainText("1 deadline, 2 meetings, 1 exam duty");
+  await show(page, "thesis");
+  await expect(page.getByRole("img", { name: "Scores of 4 runs. First 71.2, latest 73.8, highest 73.8, lowest 71.2." })).toBeVisible();
+  const add = page.locator(".sec", { hasText: "Code and experiments" }).getByRole("button", { name: "Add", exact: true });
+  await add.click();
+  await dialog(page).getByLabel("What did you try?").fill("Two models together");
+  await dialog(page).getByLabel("Main score").fill("75.25");
+  await save(page);
+  await expect(page.locator(".card", { has: page.locator(".plot") })).toContainText("Latest score, Two models together75.25");
+  const box = (await page.locator(".plot").boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + 40);
+  await expect(page.locator(".card", { has: page.locator(".plot") })).toContainText("Baseline71.2");
+});
+test("offers a way out when the storage never opens", async ({ page }) => {
+  await page.addInitScript(() => { IDBFactory.prototype.open = () => new EventTarget() as IDBOpenDBRequest; });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try it with made-up data" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 12000 });
 });

@@ -29,7 +29,7 @@ export const schemas = {
   groupTasks: z.object({ id, groupId: id, title: text, who: text, done: z.boolean(), carried: z.boolean() }),
   logs: z.object({ id, owner: id, date, text, at: z.number() }),
   steps: z.object({ id, title: text, done: z.boolean(), order: z.number() }),
-  experiments: z.object({ id, title: text, settings: text, result: text, date }),
+  experiments: z.object({ id, title: text, settings: text, result: text, date, score: z.number().min(-1e9).max(1e9).optional() }),
   chapters: z.object({ id, title: text, progress: pct, order: z.number() }),
   links: z.object({ id, title: text, url: text }),
   slots: z.object({ id, title: text, day: z.number().int().min(0).max(6), start: time, end: time, place: text, kind: z.enum(["class", "consultation"]) }),

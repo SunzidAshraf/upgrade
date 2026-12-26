@@ -10,6 +10,8 @@ Choose **Try it with made-up data** to look around. Everyone and everything in t
 
 <img src="docs/phone-today.png" width="230" alt="Today on a phone"> <img src="docs/phone-paper.png" width="230" alt="A paper with its stage, code and writing progress"> <img src="docs/phone-marks.png" width="230" alt="Marks and what is needed for an A, in dark mode">
 
+<img src="docs/phone-routine.png" width="230" alt="Picking classes found in a routine PDF, with a warning about two at the same time"> <img src="docs/phone-scores.png" width="230" alt="Experiment scores as a chart above the list of runs">
+
 <img src="docs/tablet.png" width="480" alt="A research group on an iPad, with tasks carried over from the last meeting">
 
 ## Why it exists
@@ -19,23 +21,24 @@ A master's student who also does research and helps run thesis groups keeps thei
 ## What it does
 
 - **Today:** classes, consultation hours, meetings, exams, deadlines and personal tasks in time order, with a line showing the time now.
-- **Research:** papers with a stage and separate code and writing progress. Thesis groups with a meeting log, where unfinished tasks carry over to the next meeting. Your own thesis, with steps, chapters and an experiment log.
-- **Studies:** weekly routine, assignments, exams and exam duties. Marks show what you still need for an A. The CGPA calculator lets you try different grades.
+- **Research:** papers with a stage and separate code and writing progress. Thesis groups with a meeting log, where unfinished tasks carry over to the next meeting. Your own thesis, with steps, chapters and an experiment log that charts your scores from run to run.
+- **Studies:** weekly routine, assignments, exams and exam duties. Choose the university's routine PDF, tick your classes, and they are in your week, with a warning when two are at the same time. Marks show what you still need for an A. The CGPA calculator lets you try different grades.
+- **Ahead:** a view of the next six weeks shows which one is busiest. One calendar file puts classes, meetings, exams and deadlines in Apple, Google, Samsung or Outlook calendar.
 - **More:** tuition and payments, academic calendar, five colours, light and dark themes.
 
 Grades follow BRAC University's scale, where 90 or more is an A. UpGrade is a personal project and is not affiliated with the university.
 
 ## Your data
 
-There is no server, account or tracking. Everything is stored on your device. **More > Backup and restore** saves one file that you keep, and that also moves your data to a new device. A backup is checked completely before it replaces anything, and one copy of the old data is kept.
+There is no server, account or tracking. PDFs are read on the device too. Everything is stored on your device. **More > Backup and restore** saves one file that you keep, and that also moves your data to a new device. A backup is checked completely before it replaces anything, and one copy of the old data is kept.
 
 ## Devices
 
 | Device | How to install | Reminders |
 | --- | --- | --- |
 | Android | Download the APK from Releases | Yes, also when the app is closed |
-| iPhone, iPad | Safari > Share > Add to Home Screen | No |
-| Windows, Mac, Linux | Install button in Chrome or Edge, or use it in the browser | No |
+| iPhone, iPad | Safari > Share > Add to Home Screen | Through your calendar |
+| Windows, Mac, Linux | Install button in Chrome or Edge, or use it in the browser | Through your calendar |
 
 The layout changes with the screen: a bottom bar on phones, a slim side bar on tablets and sideways phones, and a full side bar on laptops.
 
@@ -45,12 +48,14 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 
 - `src/model.ts`: what is stored, and the checks it must pass
 - `src/logic.ts`: marks, CGPA, tuition and reminder times
+- `src/routine.ts`: finds classes in a routine PDF by where the text sits on the page (PDF.js reads the file)
+- `src/calendar.ts`: the calendar file
 - `src/store.ts`: storage, undo, backup and restore
 - `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `More.tsx`: the screens
 
 ## Tests
 
-Unit tests cover dates, grades, fees, reminder times and damaged backups. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
+Unit tests cover dates, grades, fees, reminder times, calendar files, routine reading and damaged backups. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
 
 ```
 npm install
@@ -65,6 +70,8 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 
 - Devices do not sync. A backup file moves the data.
 - iPhone and iPad layouts are tested with Safari's engine, not yet on real devices.
-- Course planner, degree plan, offered courses and PDF import are not built yet.
+- The routine reader is made for BRACU's postgraduate routine of Fall 2026, where each row has a course code, a day and a time. That PDF has no end times, so you choose the class length. A scanned PDF can't be read.
+- The calendar file is a copy. Later changes in UpGrade do not reach the calendar.
+- Course planner and degree plan are not built yet.
 
 Designed by [Sunzid Ashraf Mahi](https://sunzidashraf.vercel.app).

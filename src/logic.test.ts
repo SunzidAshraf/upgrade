@@ -1,7 +1,9 @@
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
+import { calendarFile, classesEnd } from "./calendar";
+import { findClasses, readTime } from "./routine";
 import { addDays, clock, countdown, dayLabel, daysBetween, parse, relative } from "./dates";
-import { backupDue, bill, cgpa, idleDays, marks, nextMeeting, reminders, summary } from "./logic";
+import { backupDue, bill, cgpa, idleDays, marks, nextMeeting, reminders, summary, weeksAhead } from "./logic";
 import { emptyData, newSettings, type Row } from "./model";
 import { sample } from "./sample";
 import { Store, readBackup } from "./store";
@@ -116,4 +118,62 @@ describe("storage", () => {
     expect(bad((g) => { g.data.papers.push(g.data.papers[0]); })).toThrow("repeated");
     expect(bad((g) => { g.data.groups = []; })).toThrow("missing");
   });
+});
+describe("calendar file", () => {
+  const d = sample(T), file = (hidden: string[] = [], alarms = true) => calendarFile({ ...d, settings: [{ ...d.settings[0], hidden }] }, T, "2027-05-20", alarms, new Date(Date.UTC(2027, 1, 8, 8)));
+  const lines = (t: string) => t.replace(/\r\n /g, "").split("\r\n");
+  test("holds classes, meetings, exams and deadlines", () => {
+    const { text, count } = file(), l = lines(text);
+    expect(count).toBe(d.slots.length + d.events.length);
+    expect(l.filter((x) => x === "BEGIN:VEVENT")).toHaveLength(count);
+    expect(l).toContain("RRULE:FREQ=WEEKLY;UNTIL=20270520T235900");
+    expect(l).toContain("SUMMARY:Exam: CSE711 Quiz 2");
+    expect(l).toContain("SUMMARY:Group 2 meeting");
+    expect(l).toContain("LOCATION:Library\\, level 5");
+    expect(text.split("\r\n").every((x) => new TextEncoder().encode(x).length <= 75)).toBe(true);
+    expect(new Set(l.filter((x) => x.startsWith("UID:"))).size).toBe(count);
+  });
+  test("alerts match the reminders: 9 AM the day before an 11:59 PM deadline", () => {
+    const l = lines(file().text), at = l.indexOf("SUMMARY:Due: CSE754 Assignment 1");
+    expect(l.slice(at, at + 7)).toContain("TRIGGER:-PT2339M");
+    expect(file([], false).text).not.toContain("VALARM");
+  });
+  test("leaves out hidden sections and finished work", () => {
+    expect(file(["week", "groups", "exams", "duties"]).count).toBe(2);
+    expect(calendarFile({ ...d, slots: [], events: d.events.map((e) => ({ ...e, done: true })) }, T, "2027-05-20", true).count).toBe(0);
+  });
+  test("classes stop at the first final exam date", () => expect([classesEnd(d, T), classesEnd({ ...d, dates: [] }, T)]).toEqual([addDays(T, 90), addDays(T, 112)]));
+});
+test("weeks ahead", () => {
+  const w = weeksAhead(sample("2027-02-08"), "2027-02-08", []);
+  expect(w.map((x) => x.name)).toEqual(["This week", "Next week", "21 to 27 Feb", "28 Feb to 6 Mar", "7 to 13 Mar", "14 to 20 Mar"]);
+  expect(w[0]).toMatchObject({ total: 4, text: "1 deadline, 2 meetings, 1 exam duty" });
+  expect(w[4]).toMatchObject({ total: 1, text: "1 exam" });
+  expect(w[2].text).toBe("Nothing planned");
+  expect(weeksAhead(sample("2027-02-08"), "2027-02-08", ["groups", "duties"])[0].total).toBe(1);
+});
+describe("routine PDF", () => {
+  const row = (y: number, ...cells: [number, string][]) => cells.map(([x, text]) => ({ x, y, text, page: 1 }));
+  test("reads times, and never guesses morning or evening", () => {
+    expect(["6:30pm", "12:00 PM", "12:15am", "8.00 AM", "18:30", "6:30", "25:00", "13:00pm"].map(readTime)).toEqual(["18:30", "12:00", "00:15", "08:00", "18:30", "", "", ""]);
+  });
+  test("joins names from the course list with rows of the routine", () => {
+    const l = findClasses([
+      ...row(700, [84, "ABC711"], [313, "Prof. One (ONE)"], [136, "GeneraYve Learning"]),
+      ...row(655, [136, "InformaYon and"]), ...row(648, [84, "ABC726"], [313, "Dr. Two (TWO)"]), ...row(641, [136, "Human Factors"]),
+      ...row(300, [127, "1"], [169, "ABC700"], [246, "TWO"], [312, "N/A"], [376, "N/A"]),
+      ...row(286, [127, "2"], [169, "ABC711"], [246, "ONE"], [303, "Monday"], [368, "6:30pm"]),
+      ...row(272, [127, "3"], [169, "ABC726"], [246, "TWO"], [303, "Saturday"], [368, "2:00pm"]),
+      ...row(258, [127, "4"], [169, "ABC726"], [246, "TWO"], [303, "Saturday"], [368, "2:00pm"]),
+    ]);
+    expect(l).toEqual([
+      { code: "ABC711", name: "Generative Learning", teacher: "ONE", day: 1, start: "18:30", end: "", room: "" },
+      { code: "ABC726", name: "Information and Human Factors", teacher: "TWO", day: 6, start: "14:00", end: "", room: "" },
+    ]);
+  });
+  test("reads two days, end times and rooms on one row", () => {
+    const l = findClasses(row(500, [10, "ABC110-02"], [80, "XYZ"], [120, "Sunday, Tuesday 08:00 AM - 09:20 AM 09B-12C"], [300, "Thu 11:00 AM-1:50 PM 10A-04L"]));
+    expect(l.map((c) => [c.day, c.start, c.end, c.room])).toEqual([[0, "08:00", "09:20", "09B-12C"], [2, "08:00", "09:20", "09B-12C"], [4, "11:00", "13:50", "10A-04L"]]);
+  });
+  test("finds nothing in other text", () => expect(findClasses(row(1, [1, "Meet on Monday 6:30pm in room 204"]))).toEqual([]));
 });

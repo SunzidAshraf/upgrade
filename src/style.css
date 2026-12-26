@@ -131,3 +131,11 @@ nav .add{width:100%;height:48px;margin:0 0 12px;border-radius:12px;box-shadow:no
 @media(min-width:1000px) and (hover:hover){nav button:not(.add):not([aria-current]):hover,.row:is(button):hover{background:var(--press)}}
 @media(min-width:1600px){main{max-width:1280px}}
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important;transition:none!important}}
+/* a tick box inside a row that is one button */
+.box{width:24px;height:24px;flex:none;border:2px solid var(--mute);border-radius:8px;display:grid;place-items:center;color:transparent}.box svg{width:16px;height:16px;stroke-width:3}[aria-checked=true]>.box{background:var(--acc);border-color:var(--acc);color:#fff}small.warn{display:block;color:var(--warn);font-weight:600}
+dialog .list{box-shadow:none}.row .bar{margin:6px 0 4px}
+/* scores of the experiments */
+.chart{position:relative;height:120px;margin:12px 0 6px;padding:0 60px 0 8px}.chart small{position:absolute;right:0;width:44px;text-align:end;transform:translateY(-50%);font-variant-numeric:tabular-nums}
+.plot{position:relative;height:100%;touch-action:pan-y;cursor:crosshair}.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.plot path{fill:none;stroke:var(--accink);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}.plot .grid{stroke:var(--line);stroke-width:1}
+.plot i{position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:var(--accink);border:2px solid var(--card)}.plot .on{width:16px;height:16px;margin:-8px}
+h2[tabindex]{outline:0}

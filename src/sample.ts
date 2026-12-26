@@ -46,8 +46,10 @@ export function sample(today: string): Data {
   d.steps = thesisSteps().map((s, i) => ({ ...s, done: i < 2 }));
   d.chapters = thesisChapters().map((c, i) => ({ ...c, progress: [60, 40, 10, 0, 0][i] }));
   d.experiments = [
-    { id: id(), title: "Baseline", settings: "10 epochs, batch 32", result: "Accuracy 71.2%", date: on(-3) },
-    { id: id(), title: "Smaller learning rate", settings: "10 epochs, learning rate 0.0003", result: "Accuracy 73.8%, best so far", date: on(-1) },
+    { id: id(), title: "Baseline", settings: "10 epochs, batch 32", result: "Accuracy 71.2%", date: on(-24), score: 71.2 },
+    { id: id(), title: "More training images", settings: "10 epochs, flipped and cropped copies", result: "Accuracy 72.9%", date: on(-17), score: 72.9 },
+    { id: id(), title: "Larger model", settings: "10 epochs, batch 16", result: "Accuracy 72.1%. It learns the training images by heart", date: on(-9), score: 72.1 },
+    { id: id(), title: "Smaller learning rate", settings: "10 epochs, learning rate 0.0003", result: "Accuracy 73.8%, best so far", date: on(-1), score: 73.8 },
   ];
   const slot = (day: number, start: string, end: string, title: string, place: string, kind: "class" | "consultation") => ({ id: id(), day: (day + 7) % 7, start, end, title, place, kind });
   d.slots = [

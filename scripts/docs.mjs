@@ -1,6 +1,7 @@
 // Pictures for the README, taken from the demo. Needs: npm run preview
 import { chromium, webkit } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { routinePdf } from "../e2e/routine.ts";
 mkdirSync("docs", { recursive: true });
 const shot = async (engine, file, route, width, height, opt = {}) => {
   const b = await engine.launch(engine === chromium ? { channel: "chrome" } : {});
@@ -12,6 +13,8 @@ const shot = async (engine, file, route, width, height, opt = {}) => {
   await p.evaluate((r) => { location.hash = r; }, route);
   await p.waitForTimeout(400);
   if (opt.tap) await p.locator("main h2", { hasText: opt.tap }).first().click();
+  if (opt.show) await p.locator(opt.show).evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 24));
+  if (opt.pdf) { await p.locator("#routine").setInputFiles(routinePdf(14)); for (const n of [1, 7]) await p.getByRole("dialog").getByRole("checkbox").nth(n).click(); await p.getByRole("dialog").evaluate((d) => { d.scrollTop = 0; }); }
   await p.mouse.move(0, 0);
   await p.waitForTimeout(500);
   await p.addStyleTag({ content: ".demo{display:none!important}" });
@@ -24,4 +27,6 @@ await Promise.all([
   shot(webkit, "phone-today", "today", 390, 800),
   shot(webkit, "phone-paper", "paper-p1", 390, 800),
   shot(webkit, "phone-marks", "grades", 390, 800, { dark: true, tap: "CSE711" }),
+  shot(webkit, "phone-routine", "week", 390, 800, { pdf: true }),
+  shot(webkit, "phone-scores", "thesis", 390, 800, { show: ".sec:has(.plot)" }),
 ]);

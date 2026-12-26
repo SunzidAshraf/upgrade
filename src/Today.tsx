@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { clock, countdown, daysBetween, longDay, minutes, parse } from "./dates";
-import { backupDue, byTime, eventShown, eventTitle, nextMeeting } from "./logic";
+import { backupDue, byTime, eventShown, eventTitle, nextMeeting, weeksAhead } from "./logic";
 import type { Row } from "./model";
 import { isApp, remindersAllowed } from "./device";
 import { MeetingForm, SlotForm, TaskForm, editEvent } from "./forms";
-import { Empty, Head, Hero, Ic, Icon, Link, List, Rel, Section, Tile, Tick, TickRow, eventSub, go, useApp, type IconName } from "./ui";
+import { Bar, Empty, Head, Hero, Ic, Icon, Link, List, Rel, Section, Tile, Tick, TickRow, eventSub, go, useApp, type IconName } from "./ui";
 
 type Item = { key: string; start: string; end: string; title: string; sub: string; icon: IconName; open: () => void; plan?: boolean; done?: boolean };
 
@@ -78,10 +78,11 @@ function Late() {
   return <div className="stack"><h2 id="dt">Unfinished tasks</h2>{l.map((t) => <div className="h" key={t.id}><div><h3>{t.title}</h3><Rel date={t.date} alert /></div><button className="btn q" onClick={() => act("Moved to today", (w) => w.patch("tasks", t.id, { date: today }))}>Move to today</button></div>)}{!l.length && <p className="m">All moved.</p>}<button className="btn" onClick={close}>Done</button></div>;
 }
 export function Upcoming() {
-  const { d, s, today, open } = useApp(), l = d.events.filter((e) => !e.done && e.date >= today && eventShown(e, d, s.hidden)).sort(byTime), tasks = d.tasks.filter((t) => !t.done && t.date > today).sort((a, b) => a.date.localeCompare(b.date));
+  const { d, s, today, open } = useApp(), l = d.events.filter((e) => !e.done && e.date >= today && eventShown(e, d, s.hidden)).sort(byTime), tasks = d.tasks.filter((t) => !t.done && t.date > today).sort((a, b) => a.date.localeCompare(b.date)), weeks = weeksAhead(d, today, s.hidden), most = Math.max(...weeks.map((w) => w.total));
   return <><Head title="Coming up" back="today" right={<Link onClick={() => open(<MeetingForm />)}>Add meeting</Link>} /><div className="col split">
     <Section title="Meetings, exams and deadlines">{l.length ? <List>{l.map((e) => <EventRow key={e.id} e={e} />)}</List> : <Empty>Nothing planned.</Empty>}</Section>
-    <Section title="Later tasks" right={<Link onClick={() => open(<TaskForm />)}>Add</Link>}>{tasks.length ? <List>{tasks.map((t) => <button key={t.id} className="row" onClick={() => open(<TaskForm x={t} />)}><Tile date={t.date} /><h3 className="g">{t.title}</h3><Rel date={t.date} /></button>)}</List> : <Empty>No tasks after today.</Empty>}</Section></div></>;
+    <div className="col">{most > 0 && <Section title="Weeks ahead"><List>{weeks.map((w) => <div className="row" key={w.name}><span className="g"><h3>{w.name}</h3><Bar v={(w.total / most) * 100} /><small>{w.text}</small></span><b className={w.total ? "" : "m"}>{w.total}</b></div>)}</List></Section>}
+    <Section title="Later tasks" right={<Link onClick={() => open(<TaskForm />)}>Add</Link>}>{tasks.length ? <List>{tasks.map((t) => <button key={t.id} className="row" onClick={() => open(<TaskForm x={t} />)}><Tile date={t.date} /><h3 className="g">{t.title}</h3><Rel date={t.date} /></button>)}</List> : <Empty>No tasks after today.</Empty>}</Section></div></div></>;
 }
 export const EventList = ({ kind, none }: { kind: "exam" | "duty" | "assignment"; none: string }) => {
   const { d, today } = useApp(), all = d.events.filter((e) => e.kind === kind).sort(byTime);

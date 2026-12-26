@@ -53,7 +53,7 @@ export async function saveToPhone(name: string, content: string) {
   await Filesystem.writeFile({ path: `UpGrade/${name}`, data: content, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
 }
 /** Downloads the file on the web; opens the share screen on Android. */
-export async function saveFile(name: string, content: string) {
+export async function saveFile(name: string, content: string, type = "application/json") {
   if (isApp) {
     const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
     const { uri } = await Filesystem.writeFile({ path: name, data: content, directory: Directory.Cache, encoding: Encoding.UTF8 });
@@ -62,11 +62,11 @@ export async function saveFile(name: string, content: string) {
   }
   // An app on the iPhone Home Screen has no downloads, so use the share screen, which offers Save to Files.
   if (isIos) {
-    const file = new File([content], name, { type: "application/json" });
+    const file = new File([content], name, { type });
     if (navigator.canShare?.({ files: [file] }))
       try { return await navigator.share({ files: [file] }); } catch (e) { if ((e as Error).name === "AbortError") return; }
   }
-  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

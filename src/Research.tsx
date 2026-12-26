@@ -73,15 +73,28 @@ const Summary = ({ g }: { g: Row<"groups"> }) => {
   const copy = async () => { try { await navigator.clipboard.writeText(text); close(); toast("Summary copied"); } catch { toast("Copying isn’t allowed here. Press and hold the text instead."); } };
   return <div className="stack"><h2 id="dt">Summary to send</h2><pre id="sum">{text}</pre><div className="two"><button className="btn q" onClick={close}>Close</button><button className="btn" onClick={copy}>Copy</button></div></div>;
 };
+const three = (n: number) => String(Number(n.toFixed(3)));
+/** Scores in the order the runs were made. The list below it holds the same numbers. */
+function Scores({ runs }: { runs: Row<"experiments">[] }) {
+  const { today } = useApp(), [at, setAt] = useState<number | null>(null), v = runs.map((r) => r.score!), hi = Math.max(...v), lo = Math.min(...v), last = runs.length - 1, i = Math.min(at ?? last, last);
+  const x = (k: number) => (k / last) * 100, y = (n: number) => (hi === lo ? 50 : 8 + ((hi - n) / (hi - lo)) * 84);
+  const near = (e: { clientX: number; currentTarget: HTMLElement }) => { const b = e.currentTarget.getBoundingClientRect(); setAt(Math.min(last, Math.max(0, Math.round(((e.clientX - b.left) / b.width) * last)))); };
+  return <div className="card" style={{ marginBottom: 10 }}><p className="m">{at === null ? "Latest score" : dayLabel(runs[i].date, today)}, {runs[i].title}</p><p className="big">{three(v[i])}</p>
+    <div className="chart"><div className="plot" role="img" aria-label={`Scores of ${runs.length} runs. First ${three(v[0])}, latest ${three(v[last])}, highest ${three(hi)}, lowest ${three(lo)}.`} onPointerMove={near} onPointerDown={near} onPointerLeave={() => setAt(null)}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{(hi === lo ? [hi] : [hi, lo]).map((n) => <path key={n} className="grid" d={`M0 ${y(n)}H100`} />)}<path d={`M${v.map((n, k) => `${x(k)} ${y(n)}`).join("L")}`} /></svg>
+      {v.map((n, k) => <i key={runs[k].id} className={k === i ? "on" : ""} style={{ left: `${x(k)}%`, top: `${y(n)}%` }} />)}</div>
+      {(hi === lo ? [hi] : [hi, lo]).map((n) => <small key={n} style={{ top: `${y(n)}%` }}>{three(n)}</small>)}</div>
+    <div className="h m"><span>First run</span><span style={{ marginRight: 52 }}>Latest</span></div></div>;
+}
 export function Thesis() {
   const { d, open, act } = useApp(), tabs = useResearchTabs(), steps = d.steps.slice().sort((a, b) => a.order - b.order), pc = progress(steps), next = steps.find((s) => !s.done), done = steps.filter((s) => s.done).length;
-  const exps = d.experiments.slice().sort((a, b) => b.date.localeCompare(a.date)), chapters = d.chapters.slice().sort((a, b) => a.order - b.order);
+  const exps = d.experiments.slice().sort((a, b) => b.date.localeCompare(a.date)), runs = exps.filter((e) => e.score !== undefined).reverse(), chapters = d.chapters.slice().sort((a, b) => a.order - b.order);
   return <><Head title="Research" /><Tabs items={tabs} current="thesis" /><div className="col split"><div className="col">
     <section className="card"><div className="h"><div><p className="m">Thesis progress</p><p className="big">{pc}%</p></div><p className="m" style={{ textAlign: "end" }}>{done} of {steps.length} steps done{next && <><br />Next: {next.title}</>}</p></div><div style={{ marginTop: 12 }}><Bar v={pc} /></div></section>
     <Section title="Steps" right={<Link onClick={() => open(<StepForm />)}>Add</Link>}>{steps.length ? <List>{steps.map((s) => <TickRow key={s.id} title={s.title} on={s.done} onOpen={() => open(<StepForm x={s} />)} onTick={() => act(s.done ? "Step reopened" : "Step done", (w) => w.patch("steps", s.id, { done: !s.done }))} />)}</List> : <Empty>No steps yet.</Empty>}</Section>
     <Section title="Report" right={<Link onClick={() => open(<ChapterForm />)}>Add</Link>}>{chapters.length ? <List>{chapters.map((c) => <button className="row" key={c.id} onClick={() => open(<ChapterForm x={c} />)}><span className="g"><h3 style={{ marginBottom: 6 }}>{c.title}</h3><Bar v={c.progress} /></span><b>{c.progress}%</b></button>)}</List> : <Empty>No chapters yet.</Empty>}</Section></div>
     <div className="col"><Meetings owner="thesis" title="Meetings and log" />
-      <Section title="Code and experiments" right={<Link onClick={() => open(<ExperimentForm />)}>Add</Link>}>{exps.length ? <List>{exps.map((e) => <button className="row ends" key={e.id} onClick={() => open(<ExperimentForm x={e} />)}><Tile date={e.date} /><span className="g"><h3>{e.title}</h3>{e.settings && <small className="pre">{e.settings}</small>}{e.result && <p className="pre">{e.result}</p>}</span></button>)}</List> : <Empty>Write down each run: what you tried, the settings and the result.</Empty>}</Section>
+      <Section title="Code and experiments" right={<Link onClick={() => open(<ExperimentForm />)}>Add</Link>}>{runs.length > 1 && <Scores runs={runs} />}{exps.length ? <List>{exps.map((e) => <button className="row ends" key={e.id} onClick={() => open(<ExperimentForm x={e} />)}><Tile date={e.date} /><span className="g"><h3>{e.title}</h3>{e.settings && <small className="pre">{e.settings}</small>}{e.result && <p className="pre">{e.result}</p>}</span>{e.score !== undefined && <b>{three(e.score)}</b>}</button>)}</List> : <Empty>Write down each run: what you tried, the settings and the result.</Empty>}</Section>
       <Section title="Links" right={<Link onClick={() => open(<LinkForm />)}>Add</Link>}>{d.links.length ? <List>{d.links.map((l) => <div className="row" key={l.id}>{/^https?:\/\//i.test(l.url) ? <a className="g" href={l.url} target="_blank" rel="noopener noreferrer">{l.title}</a> : <span className="g">{l.title}</span>}<Link onClick={() => open(<LinkForm x={l} />)}>Edit</Link></div>)}</List> : <Empty>Keep your code repository, report and dataset links here.</Empty>}</Section></div></div></>;
 }
 export const Missing = ({ back }: { back: string }) => <><Head title="Not found" back={back} /><Empty>This was deleted.</Empty></>;

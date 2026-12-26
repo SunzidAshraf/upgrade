@@ -75,7 +75,14 @@ function Journal({ store }: { store: Store }) {
     <div id="toast" role="status" hidden={!note}>{note && <><span>{note.text}</span>{note.undo ? <button onClick={async () => { const u = note.undo!; say(""); try { await u(); } catch { say("That could not be undone."); } }}>Undo</button> : <span />}</>}</div>
   </Ctx.Provider>;
 }
-const Boot = () => <div className="boot" role="img" aria-label="Opening UpGrade"><span className="logo"><Icon n="logo" /></span></div>;
+const NoStorage = () => <div className="welcome"><h1>UpGrade can’t open its storage</h1><p>If this is a private window, open UpGrade in a normal one. Otherwise, free some space on the device and try again.</p><button className="btn" onClick={() => location.reload()}>Try again</button></div>;
+/** Storage that never answers gets a way out. If it answers late, the app still opens. */
+const Boot = () => {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, []);
+  return slow ? <NoStorage /> : <Logo />;
+};
+const Logo = () => <div className="boot" role="img" aria-label="Opening UpGrade"><span className="logo"><Icon n="logo" /></span></div>;
 const Welcome = ({ choose }: { choose: (m: Mode, hidden?: string[]) => void }) => {
   useLook({ theme: "system", accent: "blue" });
   const [who, setWho] = useState(false);
@@ -86,7 +93,7 @@ const Welcome = ({ choose }: { choose: (m: Mode, hidden?: string[]) => void }) =
 function Root() {
   const [mode, set] = useState(getMode), [ready, setReady] = useState<Store | null>(null), [failed, setFailed] = useState(false), hidden = useRef<string[]>([]);
   useEffect(() => { if (!mode) return; const s = new Store(mode); s.start(hidden.current).then(() => { setReady(s); if (mode === "personal") void navigator.storage?.persist?.(); }, (e) => { console.error(e); setFailed(true); }); }, [mode]);
-  if (failed) return <div className="welcome"><h1>UpGrade can’t open its storage</h1><p>If this is a private window, open UpGrade in a normal one. Otherwise, free some space on the device and try again.</p><button className="btn" onClick={() => location.reload()}>Try again</button></div>;
+  if (failed) return <NoStorage />;
   if (!mode) return <Welcome choose={(m, h = []) => { hidden.current = h; setMode(m); set(m); if (m === "personal" && isApp) void allowReminders().then((ok) => ok && dispatchEvent(new Event("upgrade-reminders"))); }} />;
   return ready ? <Journal store={ready} /> : <Boot />;
 }

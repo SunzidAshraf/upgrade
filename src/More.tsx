@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { dayInline, dayLabel, daysBetween } from "./dates";
+import { calendarFile, classesEnd } from "./calendar";
 import { bill, reminders } from "./logic";
 import { SECTIONS, type Settings } from "./model";
 import { BillForm, DateForm, PaymentForm } from "./forms";
@@ -16,7 +17,7 @@ export function More() {
   return <><Head title="More" /><div className="col split"><div className="col">
     {shown("tuition") && (t ? <button className="card" onClick={() => go("tuition")}><div className="h"><h2>Tuition</h2><Icon n="go" /></div><p className="big" style={{ margin: "8px 0 2px" }}>{taka(t.left)}</p><p className="m">left to pay, {b.name}</p><div style={{ marginTop: 12 }}><Bar v={t.total ? (t.paid / t.total) * 100 : 0} /></div></button> : <List><Nav to="tuition" icon="save" sub="What you owe and what you have paid">Tuition</Nav></List>)}
     {shown("calendar") && <List><Nav to="calendar" icon="today">Academic calendar</Nav></List>}</div>
-    <div className="col"><List><Nav to="sections" icon="eye">Show or hide sections</Nav><Nav to="look" icon="paint">Appearance</Nav>{!installed && <Nav to="install" icon="phone" sub="On your phone, tablet or computer">Install UpGrade</Nav>}<Nav to="reminders" icon="bell">Reminders</Nav><Nav to="backup" icon="save" sub={s.lastBackup ? `Last backup ${dayInline(s.lastBackup, today)}` : "No backup yet"}>Backup and restore</Nav></List>
+    <div className="col"><List><Nav to="sections" icon="eye">Show or hide sections</Nav><Nav to="look" icon="paint">Appearance</Nav>{!installed && <Nav to="install" icon="phone" sub="On your phone, tablet or computer">Install UpGrade</Nav>}<Nav to="reminders" icon="bell" sub={isApp ? undefined : "Or put everything in your calendar"}>Reminders</Nav><Nav to="backup" icon="save" sub={s.lastBackup ? `Last backup ${dayInline(s.lastBackup, today)}` : "No backup yet"}>Backup and restore</Nav></List>
       {store.mode === "demo" && <button className="btn q" onClick={leaveDemo}>Leave the demo</button>}</div></div>
     <p className="foot">UpGrade {__VERSION__}. Your data stays on this device.</p></>;
 }
@@ -62,14 +63,30 @@ export function Look() {
   return <><Head title="Appearance" back="more" /><div className="col split"><Section title="Theme"><div className="seg" style={{ margin: 0 }}>{(["light", "dark", "system"] as const).map((t) => <button key={t} aria-pressed={s.theme === t} onClick={() => set("Theme changed", { theme: t })}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></Section>
     <Section title="Colour"><div className="card sws">{COLOURS.map(([k, c]) => <button key={k} className="dot" style={{ background: c }} aria-label={k} aria-pressed={s.accent === k} onClick={() => set("Colour changed", { accent: k })}><Icon n="check" /></button>)}</div></Section></div></>;
 }
+/** Sends classes and dates to the calendar app, which can remind you on an iPhone too. */
+function CalendarSheet() {
+  const { d, s, today, close, toast } = useApp(), [until, setUntil] = useState(() => classesEnd(d, today)), [error, setError] = useState("");
+  const save = async () => {
+    if (!until || until < today) return setError("Choose a day that has not passed.");
+    // The Android app already reminds you, so its file has no alerts of its own.
+    const { text, count } = calendarFile(d, today, until, s.reminders && !isApp);
+    if (!count) return setError("There is nothing to add yet. Add classes, exams or meetings first.");
+    try { await saveFile(`UpGrade-calendar-${today}.ics`, text, "text/calendar"); close(); toast("Open the file to add it to your calendar"); } catch { setError("The file could not be saved. Please try again."); }
+  };
+  return <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); void save(); }}><h2 id="dt">Add to your calendar</h2><p>You get one file with your classes, meetings, exams and deadlines. Open it to add them to Apple, Google, Samsung or Outlook calendar.</p>
+    {d.slots.length > 0 && !s.hidden.includes("week") && <label className="f" htmlFor="until">Classes repeat until<input id="until" type="date" value={until} onChange={(e) => { setError(""); setUntil(e.target.value); }} /></label>}
+    <p className="m">It is a copy, so later changes here don’t reach your calendar. Exams and meetings show as one hour. {!isApp && s.reminders && "Some calendars use their own alert times."}</p>
+    {error && <p className="err" role="alert">{error}</p>}<div className="two acts2"><button type="button" className="btn q" onClick={close}>Cancel</button><button className="btn">Get the file</button></div></form>;
+}
 export function Reminders() {
-  const { d, s, toast } = useApp(), set = useSet(), [allowed, setAllowed] = useState<boolean | null>(null), [n] = useState(() => reminders(d, new Date()).length);
+  const { d, s, toast, open } = useApp(), set = useSet(), [allowed, setAllowed] = useState<boolean | null>(null), [n] = useState(() => reminders(d, new Date()).length);
   useEffect(() => { const f = () => void remindersAllowed().then(setAllowed); f(); document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   const ask = async () => { const ok = await allowReminders(); setAllowed(ok); if (ok) dispatchEvent(new Event("upgrade-reminders")); else toast("Turn on notifications for UpGrade in your phone’s settings."); };
   return <><Head title="Reminders" back="more" /><div className="stack thin">
-    {!isApp ? <div className="card stack"><p className="m">Reminders work in the UpGrade Android app. A web page can’t remind you while it is closed.</p>{!isIos && <a className="btn q" href={APK}>Get the Android app</a>}</div> : allowed === false && <div className="card stack"><h2>Notifications are off</h2><p className="m">Allow them so UpGrade can remind you, even when it is closed.</p><button className="btn" onClick={ask}>Allow notifications</button></div>}
+    {!isApp ? <div className="card stack"><p className="m">Reminders work in the UpGrade Android app. A web page can’t remind you while it is closed, but your calendar can.</p>{!isIos && <a className="btn q" href={APK}>Get the Android app</a>}</div> : allowed === false && <div className="card stack"><h2>Notifications are off</h2><p className="m">Allow them so UpGrade can remind you, even when it is closed.</p><button className="btn" onClick={ask}>Allow notifications</button></div>}
     <List><Switch on={s.reminders} label="Remind me" change={() => set(s.reminders ? "Reminders off" : "Reminders on", { reminders: !s.reminders })} /><label className="row" htmlFor="db"><span className="g">Day-before reminders come at</span><input className="num wide-num" id="db" type="time" value={s.dayBefore} onChange={(e) => e.target.value && set("Time changed", { dayBefore: e.target.value })} /></label></List>
     <p className="m">Exams and assignments: the day before. Classes: an hour before. Meetings and exam duties: both.</p>
+    <button className={`btn ${isApp ? "q" : ""}`} onClick={() => open(<CalendarSheet />)}><Icon n="today" />Add to your calendar</button>
     {isApp && allowed && <p className="m">{n} reminder{n === 1 ? "" : "s"} set.</p>}</div></>;
 }
 export function BackupPage() {

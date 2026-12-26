@@ -1,4 +1,4 @@
-import { addDays, daysBetween, dayLabel, clock, minutes, parse } from "./dates";
+import { addDays, daysBetween, dayLabel, clock, minutes, monthShort, parse } from "./dates";
 import { GRADES, type Data, type Row } from "./model";
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -94,4 +94,20 @@ export function reminders(d: Data, now: Date): Reminder[] {
   }
   // Android allows 500 alarms per app. Keep the soonest ones; the rest are set when the app is next opened.
   return [...out, ...once.filter((r) => r.at! > now).sort((a, b) => +a.at! - +b.at!)].slice(0, 400);
+}
+
+const many = (n: number, word: string, more = `${word}s`) => (n ? `${n} ${n === 1 ? word : more}` : "");
+/** What each of the next weeks holds, Sunday to Saturday. The first one starts today. */
+export function weeksAhead(d: Data, today: string, hidden: string[], count = 6) {
+  const sunday = addDays(today, -parse(today).getDay());
+  return Array.from({ length: count }, (_, i) => {
+    const start = addDays(sunday, i * 7), end = addDays(start, 6), from = i ? start : today;
+    const l = d.events.filter((e) => !e.done && e.date >= from && e.date <= end && eventShown(e, d, hidden)), n = (k: string) => l.filter((e) => e.kind === k).length;
+    const sameMonth = monthShort(start) === monthShort(end);
+    return {
+      name: i === 0 ? "This week" : i === 1 ? "Next week" : `${parse(start).getDate()}${sameMonth ? "" : ` ${monthShort(start)}`} to ${parse(end).getDate()} ${monthShort(end)}`,
+      total: l.length,
+      text: [many(n("exam"), "exam"), many(n("assignment"), "deadline"), many(n("meeting"), "meeting"), many(n("duty"), "exam duty", "exam duties")].filter(Boolean).join(", ") || "Nothing planned",
+    };
+  });
 }
