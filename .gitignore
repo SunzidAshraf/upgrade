@@ -1,0 +1,16 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+.env*
+# signing keys and backups must never be uploaded
+*.jks
+*.keystore
+keystore.properties
+UpGrade-backup-*.json
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/

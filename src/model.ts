@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+const id = z.string().min(1).max(80);
+const text = z.string().max(5000);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const optDate = z.union([date, z.literal("")]);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const pct = z.number().min(0).max(100);
+const money = z.number().min(0).max(1e9);
+
+export const GRADES = [
+  ["A", 4, 90], ["A-", 3.7, 85], ["B+", 3.3, 80], ["B", 3, 75], ["B-", 2.7, 70], ["C+", 2.3, 65],
+  ["C", 2, 60], ["C-", 1.7, 57], ["D+", 1.3, 55], ["D", 1, 52], ["D-", 0.7, 50], ["F", 0, 0],
+] as const;
+export const STAGES = ["Idea", "Reading", "Code", "Experiments", "Writing", "Submitted", "Under review", "Revision", "Accepted", "Rejected"];
+
+// One schema per table. The same schemas check every backup before it is restored.
+export const schemas = {
+  tasks: z.object({ id, title: text, date, done: z.boolean(), paperId: z.string() }),
+  events: z.object({
+    id, kind: z.enum(["meeting", "exam", "duty", "assignment"]), title: text, date, time, place: text,
+    owner: z.string(), done: z.boolean(),
+  }),
+  papers: z.object({ id, title: text, stage: z.number().int().min(0).max(9), code: pct, writing: pct, due: optDate, touched: date }),
+  groups: z.object({
+    id, name: text, topic: text, defense: optDate, plan: text, touched: date,
+    members: z.array(z.object({ name: text, email: text })).max(50),
+  }),
+  groupTasks: z.object({ id, groupId: id, title: text, who: text, done: z.boolean(), carried: z.boolean() }),
+  logs: z.object({ id, owner: id, date, text, at: z.number() }),
+  steps: z.object({ id, title: text, done: z.boolean(), order: z.number() }),
+  experiments: z.object({ id, title: text, settings: text, result: text, date }),
+  chapters: z.object({ id, title: text, progress: pct, order: z.number() }),
+  links: z.object({ id, title: text, url: text }),
+  slots: z.object({ id, title: text, day: z.number().int().min(0).max(6), start: time, end: time, place: text, kind: z.enum(["class", "consultation"]) }),
+  courses: z.object({
+    id, code: text, name: text, credits: z.number().min(0).max(30), grade: z.enum(GRADES.map((g) => g[0]) as [string, ...string[]]),
+    finished: z.boolean(), semester: text,
+    items: z.array(z.object({ name: text, outOf: z.number().min(0).max(100), got: z.number().min(0).max(100).nullable() })).max(40),
+  }),
+  bills: z.object({ id, name: text, credits: z.number().min(0).max(60), perCredit: money, waiver: pct, semesterFee: money, other: money, order: z.number() }),
+  payments: z.object({ id, billId: id, amount: money, date, note: text }),
+  dates: z.object({ id, title: text, date }),
+  settings: z.object({
+    id: z.literal("main"), theme: z.enum(["system", "light", "dark"]), accent: z.enum(["blue", "slate", "teal", "plum", "rust"]),
+    hidden: z.array(z.string()).max(40), lastBackup: optDate, started: date,
+    reminders: z.boolean(), dayBefore: time,
+  }),
+};
+export type Table = keyof typeof schemas;
+export type Row<T extends Table> = z.infer<(typeof schemas)[T]>;
+export const TABLES = Object.keys(schemas) as Table[];
+export type Data = { [T in Table]: Row<T>[] };
+export type Settings = Row<"settings">;
+export const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Data;
+
+const shape = Object.fromEntries(TABLES.map((t) => [t, z.array(schemas[t]).max(20000)])) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
+export const Backup = z.object({ app: z.literal("UpGrade"), version: z.literal(1), savedAt: z.string(), data: z.object(shape) });
+
+export const SECTIONS: [string, string][] = [
+  ["papers", "Papers and projects"], ["groups", "Research groups"], ["thesis", "Thesis"],
+  ["week", "Weekly routine"], ["assignments", "Assignments"], ["exams", "My exams"], ["duties", "Exam duties"],
+  ["grades", "Marks and CGPA"], ["tuition", "Tuition"], ["calendar", "Academic calendar"],
+];
+export const newSettings = (today: string, hidden: string[] = []): Settings => ({
+  id: "main", theme: "system", accent: "blue", hidden, lastBackup: "", started: today, reminders: true, dayBefore: "09:00",
+});

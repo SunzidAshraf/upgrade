@@ -1,0 +1,73 @@
+import { addDays, parse } from "./dates";
+import { emptyData, newSettings, type Data } from "./model";
+
+/** Made-up data for the demo, placed around today so every screen has something to show. */
+export function sample(today: string): Data {
+  const d = emptyData(), on = (n: number) => addDays(today, n), wd = parse(today).getDay();
+  let n = 0;
+  const id = () => `demo-${++n}`;
+  d.settings = [newSettings(on(-9))];
+  d.papers = [
+    { id: "p1", title: "Low-light object detection", stage: 3, code: 80, writing: 35, due: on(21), touched: on(-1) },
+    { id: "p2", title: "Trust in AI answers survey", stage: 1, code: 0, writing: 10, due: "", touched: on(-4) },
+    { id: "p3", title: "Crop image dataset", stage: 6, code: 100, writing: 100, due: "", touched: on(-34) },
+  ];
+  const m = (name: string) => ({ name, email: `${name.slice(-1).toLowerCase()}@example.com` });
+  d.groups = [
+    { id: "g1", name: "Group 1", topic: "Handwriting recognition", defense: on(101), plan: "Check dataset quality. Agree on the first model.", touched: on(-8), members: [m("Student A"), m("Student B"), m("Student C")] },
+    { id: "g2", name: "Group 2", topic: "Traffic sign detection", defense: on(63), plan: "Review baseline results. Decide what goes in the pre-defense slides.", touched: on(-7), members: [m("Student D"), m("Student E")] },
+  ];
+  d.groupTasks = [
+    { id: id(), groupId: "g1", title: "Clean the dataset", who: "Whole group", done: false, carried: false },
+    { id: id(), groupId: "g2", title: "Train the baseline model", who: "Student D", done: false, carried: true },
+    { id: id(), groupId: "g2", title: "Make the results table", who: "Student E", done: false, carried: false },
+    { id: id(), groupId: "g2", title: "Fix the image labels", who: "Whole group", done: true, carried: false },
+  ];
+  d.tasks = [
+    { id: id(), title: "Write a summary for CSE791", date: today, done: false, paperId: "" },
+    { id: id(), title: "Rerun experiment 3", date: today, done: false, paperId: "p1" },
+    { id: id(), title: "Gym", date: today, done: true, paperId: "" },
+    { id: id(), title: "Pay electricity bill", date: on(-1), done: false, paperId: "" },
+    { id: id(), title: "Email the venue about the page limit", date: on(3), done: false, paperId: "p1" },
+  ];
+  const ev = (kind: "meeting" | "exam" | "duty" | "assignment", title: string, days: number, time: string, place: string, owner = "") =>
+    ({ id: id(), kind, title, date: on(days), time, place, owner, done: false });
+  d.events = [
+    ev("meeting", "", 0, "15:00", "Online", "g2"), ev("meeting", "", 2, "11:00", "Library, level 5", "g1"),
+    ev("assignment", "CSE754 Assignment 1", 1, "23:59", "Image classifier report"), ev("assignment", "CSE791 Proposal draft", 6, "18:00", "Two pages"),
+    ev("exam", "CSE711 Quiz 2", 7, "18:30", "Room 09B-12. Chapters 3 and 4"), ev("exam", "CSE754 Midterm", 30, "18:30", "Room 10A-04. Weeks 1 to 6"),
+    ev("duty", "Statistics midterm", 3, "09:00", "Room 302. Arrive 20 minutes early"),
+  ];
+  const log = (owner: string, days: number, text: string) => ({ id: id(), owner, date: on(days), text, at: ++n });
+  d.logs = [
+    log("p1", -5, "Agreed to add one more baseline and shorten the introduction."), log("g1", -8, "Chose the dataset and split the reading list."),
+    log("g2", -7, "Reviewed the labels. Baseline training was not finished."), log("thesis", -1, "Tuned the learning rate. Next, try a larger batch."),
+  ];
+  d.steps = thesisSteps().map((s, i) => ({ ...s, done: i < 2 }));
+  d.chapters = thesisChapters().map((c, i) => ({ ...c, progress: [60, 40, 10, 0, 0][i] }));
+  d.experiments = [
+    { id: id(), title: "Baseline", settings: "10 epochs, batch 32", result: "Accuracy 71.2%", date: on(-3) },
+    { id: id(), title: "Smaller learning rate", settings: "10 epochs, learning rate 0.0003", result: "Accuracy 73.8%, best so far", date: on(-1) },
+  ];
+  const slot = (day: number, start: string, end: string, title: string, place: string, kind: "class" | "consultation") => ({ id: id(), day: (day + 7) % 7, start, end, title, place, kind });
+  d.slots = [
+    slot(wd, "11:00", "12:30", "Consultation hours", "TA room", "consultation"), slot(wd, "18:30", "21:30", "CSE711 Advanced Machine Learning", "Room 09B-12", "class"),
+    slot(wd + 2, "18:30", "21:30", "CSE754 Deep Learning for Computer Vision", "Room 10A-04", "class"), slot(wd + 6, "18:30", "21:30", "CSE791 Research Methodology", "Room 08C-06", "class"),
+  ];
+  const c = (code: string, name: string, items: [string, number, number | null][]) =>
+    ({ id: id(), code, name, credits: 3, grade: "A", finished: false, semester: "This semester", items: items.map(([x, outOf, got]) => ({ name: x, outOf, got })) });
+  d.courses = [
+    c("CSE711", "Advanced Machine Learning", [["Quiz 1", 5, 4.5], ["Assignment 1", 10, 9.5], ["Midterm", 30, null], ["Final", 55, null]]),
+    c("CSE754", "Deep Learning for Computer Vision", [["Quiz 1", 10, 8], ["Project", 30, null], ["Midterm", 25, null], ["Final", 35, null]]),
+    c("CSE791", "Research Methodology and Seminar", [["Presentation", 20, null], ["Proposal", 30, null], ["Final", 50, null]]),
+  ];
+  d.bills = [{ id: "b1", name: "This semester", credits: 9, perCredit: 6600, waiver: 0, semesterFee: 4500, other: 0, order: 1 }];
+  d.payments = [{ id: id(), billId: "b1", amount: 30000, date: on(-15), note: "First payment" }];
+  d.dates = [{ id: id(), title: "Classes begin", date: on(-13) }, { id: id(), title: "Midterm week", date: on(27) }, { id: id(), title: "Final exams", date: on(90) }];
+  return d;
+}
+export const thesisSteps = () =>
+  ["Topic and supervisor", "Literature review", "Proposal", "Method and code", "Experiments", "Writing", "Pre-defense", "Defense", "Final submission"]
+    .map((title, order) => ({ id: `step-${order}`, title, done: false, order }));
+export const thesisChapters = () =>
+  ["Introduction", "Related work", "Method", "Results", "Conclusion"].map((title, order) => ({ id: `chapter-${order}`, title, progress: 0, order }));

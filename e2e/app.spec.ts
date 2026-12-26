@@ -1,0 +1,231 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+// Monday 8 February 2027, 2:00 PM. Only the date is fixed; timers still run.
+const NOW = new Date(2027, 1, 8, 14, 0);
+const errors = new Map<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const list: string[] = [];
+  errors.set(page, list);
+  page.on("pageerror", (e) => list.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && list.push(m.text()));
+  await page.clock.setFixedTime(NOW);
+});
+test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
+
+const demo = async (page: Page) => { await page.goto("/"); await page.getByRole("button", { name: "Try it with made-up data" }).click(); await expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible(); };
+const personal = async (page: Page, who = "Master’s or research") => { await page.goto("/"); await page.getByRole("button", { name: "Start" }).click(); await page.getByRole("button", { name: who }).click(); await expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible(); };
+const show = async (page: Page, route: string) => { await page.evaluate((r) => { location.hash = r; }, route); await page.waitForFunction((r) => location.hash === `#${r}`, route); };
+const add = async (page: Page, what: string) => { await page.locator("nav .add").click(); await page.locator(".pick button", { hasText: what }).click(); };
+const dialog = (page: Page) => page.getByRole("dialog");
+const save = async (page: Page) => { await dialog(page).getByRole("button", { name: "Save", exact: true }).click(); await expect(dialog(page)).toBeHidden(); };
+const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups", "group-g1", "group-g2", "thesis", "week", "assignments", "exams", "grades", "more", "tuition", "calendar", "sections", "look", "reminders", "backup", "install", "paper-gone"];
+
+// Small iPhone, Android, iPhone, sideways iPhone, unfolded phone, iPad mini, iPad, sideways iPad, laptop
+for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841], [744, 1133], [820, 1180], [1180, 820], [1440, 900]])
+  for (const colorScheme of ["light", "dark"] as const)
+    test(`every screen fits at ${w}x${h} in ${colorScheme}`, async ({ browser }) => {
+      const page = await (await browser.newContext({ viewport: { width: w, height: h }, colorScheme, reducedMotion: "reduce", baseURL: "http://localhost:4180" })).newPage();
+      const bad: string[] = [];
+      page.on("pageerror", (e) => bad.push(String(e)));
+      await page.clock.setFixedTime(NOW);
+      await demo(page);
+      const id = await page.evaluate(() => new Promise<string>((ok) => { const r = indexedDB.open("upgrade-demo"); r.onsuccess = () => { const q = r.result.transaction("courses").objectStore("courses").getAllKeys(); q.onsuccess = () => { r.result.close(); ok(String(q.result[0])); }; }; }));
+      for (const r of [...ROUTES, `course-${id}`]) {
+        await show(page, r);
+        await expect(page.locator("main h1")).toBeVisible();
+        bad.push(...(await page.evaluate((r) => {
+          const out: string[] = [], W = document.documentElement.clientWidth;
+          if (document.documentElement.scrollWidth > W) out.push(`${r}: page is wider than the screen`);
+          for (const e of document.querySelectorAll<HTMLElement>("main button,main select,main input:not([type=range]),main a,nav button")) {
+            const b = e.getBoundingClientRect();
+            if (!b.width) continue;
+            if (b.height < 40 || b.width < 40) out.push(`${r}: small target “${(e.getAttribute("aria-label") ?? e.innerText).slice(0, 30)}” ${Math.round(b.width)}x${Math.round(b.height)}`);
+            if (b.right > W + 1) out.push(`${r}: cut off “${e.innerText.slice(0, 30)}”`);
+          }
+          for (const e of document.querySelectorAll<HTMLElement>("main h1,main h2,main h3,main small,main p,main .btn,main .chip,nav button")) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline") out.push(`${r}: clipped “${e.innerText.slice(0, 30)}”`);
+          return out;
+        }, r)));
+      }
+      // The Save button of the longest form is on screen without scrolling.
+      await show(page, "group-g2");
+      await page.getByRole("button", { name: "Finish meeting" }).click();
+      const box = (await dialog(page).getByRole("button", { name: "Save", exact: true }).boundingBox())!;
+      if (box.y + box.height > h) bad.push(`Save button is below the screen: ${Math.round(box.y + box.height)} of ${h}`);
+      expect(bad).toEqual([]);
+    });
+test("follows the theme choice, whatever the device uses", async ({ page }) => {
+  await demo(page);
+  const back = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(await back()).toBe("rgb(246, 246, 244)");
+  await show(page, "look");
+  await page.getByRole("button", { name: "Dark" }).click();
+  await expect.poll(back).toBe("rgb(18, 19, 20)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.getByRole("button", { name: "Light" }).click();
+  await expect.poll(back).toBe("rgb(246, 246, 244)");
+});
+
+test("deleting removes the entry and does not save it back", async ({ page }) => {
+  await demo(page);
+  await show(page, "calendar");
+  await page.getByRole("heading", { name: "Midterm week" }).click();
+  await dialog(page).getByRole("button", { name: "Delete date" }).click();
+  await expect(page.getByRole("status")).toContainText("Deleted");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("heading", { name: "Midterm week" })).toHaveCount(0);
+});
+
+test("today: add, finish, undo, move a late task by hand", async ({ page }) => {
+  await personal(page);
+  await add(page, "Task");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeVisible(); // an empty title is refused
+  await dialog(page).getByLabel("What needs doing?").fill("Read two papers");
+  await save(page);
+  await page.getByRole("checkbox", { name: "Read two papers" }).click();
+  await expect(page.getByRole("checkbox", { name: "Read two papers" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("checkbox", { name: "Read two papers" })).toHaveAttribute("aria-checked", "false");
+  await add(page, "Meeting");
+  await dialog(page).getByLabel("With").selectOption("thesis");
+  await dialog(page).getByLabel("Date").fill("2027-02-08");
+  await dialog(page).getByLabel("Time").fill("15:20");
+  await save(page);
+  await expect(page.locator(".next")).toContainText("Next, in 1 h 20 min");
+  await expect(page.locator(".next")).toContainText("Thesis meeting");
+  // The next day the task stays behind until it is moved.
+  await page.clock.setFixedTime(new Date(2027, 1, 9, 8, 0));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Tuesday, 9 February" })).toBeVisible();
+  await expect(page.getByText("No tasks today.")).toBeVisible();
+  await page.getByText("1 unfinished from before").click();
+  await dialog(page).getByRole("button", { name: "Move to today" }).click();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("checkbox", { name: "Read two papers" })).toBeVisible();
+});
+test("the screen follows the clock without a reload", async ({ page }) => {
+  await demo(page);
+  await expect(page.locator(".next")).toContainText("in 1 h");
+  await page.clock.setFixedTime(new Date(2027, 1, 8, 19, 0));
+  await expect(page.locator(".next")).toContainText("Now, until 9:30 PM", { timeout: 9000 });
+  await page.clock.setFixedTime(new Date(2027, 1, 9, 0, 1));
+  await expect(page.getByRole("heading", { name: "Tuesday, 9 February" })).toBeVisible({ timeout: 9000 });
+});
+test("finishing a group meeting logs it, carries tasks over and sets the next one", async ({ page }) => {
+  await demo(page);
+  await show(page, "group-g2");
+  await page.getByRole("button", { name: "Finish meeting" }).click();
+  await expect(dialog(page)).toContainText("2 unfinished tasks will carry over.");
+  await dialog(page).getByLabel("What did you do?").fill("Checked the baseline.");
+  await dialog(page).getByLabel("Date").fill("2027-02-16");
+  await dialog(page).getByLabel("What will you do next time?").fill("Compare two models.");
+  await save(page);
+  await expect(page.locator(".next")).toContainText("Tue 16 Feb");
+  await expect(page.locator(".next")).toContainText("Compare two models.");
+  await expect(page.getByText("Student E. Carried over from last meeting")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Fix the image labels" })).toHaveCount(0);
+  await expect(page.getByText("Checked the baseline.")).toContainText("Finished: Fix the image labels.");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("checkbox", { name: "Fix the image labels" })).toBeVisible();
+  await expect(page.locator(".next")).toContainText("Today, 3:00 PM");
+  await page.getByRole("button", { name: "Make a summary to send" }).click();
+  await expect(page.locator("#sum")).toContainText("Train the baseline model (Student D)");
+});
+test("papers: stage, progress and deletion with undo", async ({ page }) => {
+  await demo(page);
+  await show(page, "papers");
+  await expect(page.getByText("No activity for 34 days")).toBeVisible();
+  await page.getByRole("heading", { name: "Low-light object detection" }).click();
+  await page.getByRole("button", { name: "Move to writing" }).click();
+  await expect(page.locator(".big")).toHaveText("Writing");
+  await page.locator("#r-code").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("status")).toContainText("Code at 85%");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog(page).getByRole("button", { name: /Delete this paper/ }).click();
+  await expect(page.getByRole("heading", { name: "Trust in AI answers survey" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Low-light object detection" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { name: "Low-light object detection" })).toBeVisible();
+});
+test("marks, CGPA and tuition", async ({ page }) => {
+  await personal(page);
+  await show(page, "grades");
+  await page.getByRole("button", { name: "Add course" }).click();
+  await dialog(page).getByLabel("Code").fill("CSE711");
+  await save(page);
+  await page.getByRole("heading", { name: "CSE711" }).click();
+  const mark = async (n: string, o: string, g: string) => { await page.locator("main").getByRole("button", { name: "Add", exact: true }).click(); await dialog(page).getByLabel("Quiz, midterm").fill(n); await dialog(page).getByLabel("Counts for").fill(o); await dialog(page).getByLabel("You got").fill(g); };
+  await mark("Quiz", "15", "14"); await save(page);
+  await expect(page.locator(".next")).toContainText("Need 89.5% on the rest for an A");
+  await mark("Final", "90", ""); await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("That makes 105");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await show(page, "tuition");
+  await page.getByRole("button", { name: "Add semester" }).click();
+  await dialog(page).getByLabel("Credits").fill("9");
+  await dialog(page).getByLabel("Waiver, %").fill("50");
+  await dialog(page).getByLabel("Semester fee").fill("4500");
+  await save(page);
+  await expect(page.locator(".big")).toHaveText("Tk 34,200");
+  await page.locator("main").getByRole("button", { name: "Add", exact: true }).click();
+  await dialog(page).getByLabel("Amount, Tk").fill("10000");
+  await save(page);
+  await expect(page.locator(".big")).toHaveText("Tk 24,200");
+});
+test("hidden sections disappear everywhere and come back", async ({ page }) => {
+  await personal(page, "Undergraduate");
+  await show(page, "research");
+  await expect(page.locator(".seg button")).toHaveText(["Papers", "Thesis"]);
+  await show(page, "sections");
+  // Two taps at the same moment: neither may be lost.
+  await page.evaluate(() => { for (const n of ["Research groups", "Assignments"]) [...document.querySelectorAll<HTMLElement>("[role=switch]")].find((e) => e.innerText === n)!.click(); });
+  await show(page, "research");
+  await expect(page.locator(".seg button")).toHaveText(["Papers", "Groups", "Thesis"]);
+  await page.locator("nav .add").click();
+  await expect(page.locator(".pick button")).toHaveText(["Task", "Meeting", "Exam"]);
+});
+test("backup moves everything to another browser; bad files change nothing", async ({ page, browser }) => {
+  await personal(page);
+  await add(page, "Assignment");
+  await dialog(page).getByLabel("Course and assignment").fill("CSE754 report");
+  await save(page);
+  await show(page, "backup");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a backup file" }).click()]);
+  await dialog(page).getByRole("button", { name: "Yes, it saved" }).click();
+  await expect(page.getByRole("heading", { name: "Backed up today" })).toBeVisible();
+  const json = readFileSync((await file.path())!, "utf8");
+  const other = await (await browser.newContext({ baseURL: "http://localhost:4180" })).newPage();
+  await other.clock.setFixedTime(NOW);
+  await personal(other);
+  await show(other, "backup");
+  const load = (text: string) => other.locator("#restore").setInputFiles({ name: "b.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await load("not a backup");
+  await expect(other.getByRole("status")).toContainText("isn’t a backup file");
+  await load(json);
+  await dialog(other).getByRole("button", { name: "Restore" }).click();
+  await expect(other.getByText("Save the copy from before the last restore")).toBeVisible();
+  await show(other, "assignments");
+  await expect(other.getByRole("heading", { name: "CSE754 report" })).toBeVisible();
+});
+test("works offline after the first visit, and keeps the demo apart", async ({ page, context }) => {
+  await personal(page);
+  await add(page, "Task");
+  await dialog(page).getByLabel("What needs doing?").fill("Mine");
+  await save(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: "Mine" })).toBeVisible();
+  expect(await page.evaluate(() => document.fonts.load('16px "Figtree Variable"', "A").then((f) => f.length > 0))).toBe(true);
+  await page.evaluate(() => localStorage.removeItem("upgrade-mode"));
+  await demo(page);
+  await expect(page.getByRole("checkbox", { name: "Mine" })).toHaveCount(0);
+  await show(page, "more");
+  await page.getByRole("button", { name: "Leave the demo" }).click();
+  await personal(page);
+  await expect(page.getByRole("checkbox", { name: "Mine" })).toBeVisible();
+});

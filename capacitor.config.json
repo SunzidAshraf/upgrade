@@ -1,0 +1,15 @@
+{
+  "appId": "app.upgrade.student",
+  "appName": "UpGrade",
+  "webDir": "dist",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_upgrade",
+      "iconColor": "#2457c5"
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
