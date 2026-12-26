@@ -35,6 +35,8 @@ export const Head = ({ title, sub, back, right }: { title: string; sub?: string;
 );
 export const Tabs = ({ items, current }: { items: [string, string][]; current: string }) =>
   items.length < 2 ? null : <div className="seg">{items.map(([k, t]) => <button key={k} aria-pressed={k === current} onClick={() => go(k)}>{t}</button>)}</div>;
+/** The heading of a panel. It takes the focus, so no keyboard or menu opens before you tap something. */
+export const Title = ({ children }: { children: ReactNode }) => <h2 id="dt" tabIndex={-1} ref={(e) => { e?.setAttribute("autofocus", ""); }}>{children}</h2>;
 export const Section = ({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) => (
   <section className="sec"><div className="h"><h2>{title}</h2>{right}</div>{children}</section>
 );

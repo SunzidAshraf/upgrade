@@ -59,13 +59,24 @@ export function sample(today: string): Data {
   const c = (code: string, name: string, items: [string, number, number | null][]) =>
     ({ id: id(), code, name, credits: 3, grade: "A", finished: false, semester: "This semester", items: items.map(([x, outOf, got]) => ({ name: x, outOf, got })) });
   d.courses = [
-    c("CSE711", "Advanced Machine Learning", [["Quiz 1", 5, 4.5], ["Assignment 1", 10, 9.5], ["Midterm", 30, null], ["Final", 55, null]]),
+    c("CSE711", "Advanced Machine Learning", [["Quiz 1", 5, 4.5], ["Assignment 1", 10, 9.5], ["Presentation", 10, 8.5], ["Midterm", 30, null], ["Final", 45, null]]),
     c("CSE754", "Deep Learning for Computer Vision", [["Quiz 1", 10, 8], ["Project", 30, null], ["Midterm", 25, null], ["Final", 35, null]]),
     c("CSE791", "Research Methodology and Seminar", [["Presentation", 20, null], ["Proposal", 30, null], ["Final", 50, null]]),
   ];
   d.bills = [{ id: "b1", name: "This semester", credits: 9, perCredit: 6600, waiver: 0, semesterFee: 4500, other: 0, order: 1 }];
   d.payments = [{ id: id(), billId: "b1", amount: 30000, date: on(-15), note: "First payment" }];
   d.dates = [{ id: id(), title: "Classes begin", date: on(-13) }, { id: id(), title: "Midterm week", date: on(27) }, { id: id(), title: "Final exams", date: on(90) }];
+  const option = (code: string, name: string, teacher: string, day: number, start = "18:30", end = "21:30", must = false) => ({ id: id(), code, name, teacher, credits: 3, must, meets: [{ day, start, end, room: "" }] });
+  d.options = [
+    option("CSE752", "Deep Neural Networks", "Teacher A", 6, undefined, undefined, true), option("CSE758", "Data Mining", "Teacher B", 6), option("CSE761", "Big Data Analytics", "Teacher C", 4),
+    option("CSE755", "Generative Machine Learning", "Teacher D", 2), option("CSE755", "Generative Machine Learning", "Teacher E", 3), option("CSE799B", "Network Science", "Teacher F", 6, "14:00", "17:00"),
+  ];
+  const did = (owner: string, days: number, who: string, title: string) => ({ id: id(), date: on(days), kind: "task" as const, owner, who, title });
+  const last = d.groupTasks.find((t) => t.done)!;
+  d.history = [
+    { ...did("g2", 0, last.who, last.title), id: `t-${last.id}` }, did("g2", -7, "Student D", "Collect the sign images"), did("g2", -7, "Student E", "Read three papers on detection"), did("g1", -8, "Student A", "Compare two datasets"),
+    { id: id(), date: on(-12), kind: "stage", owner: "p1", who: "", title: "Low-light object detection", from: 1, to: 2 }, { id: id(), date: on(-6), kind: "stage", owner: "p1", who: "", title: "Low-light object detection", from: 2, to: 3 },
+  ];
   return d;
 }
 export const thesisSteps = () =>

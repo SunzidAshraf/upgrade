@@ -60,3 +60,5 @@ export const countdown = (mins: number) => {
   const m = mins % 60;
   return `in ${[h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ")}`;
 };
+/** "8 Feb 2027", for reports that are read on another day. */
+export const fullDay = (date: string) => `${parse(date).getDate()} ${monthShort(date)} ${parse(date).getFullYear()}`;

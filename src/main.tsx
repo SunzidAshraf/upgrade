@@ -12,9 +12,11 @@ import { Ctx, Icon, go, Empty, Head, type App } from "./ui";
 import { Today, Upcoming } from "./Today";
 import { Group, Groups, Paper, Papers, Thesis, useResearchTabs } from "./Research";
 import { Assignments, Course, Exams, Grades, Week, useStudyTabs } from "./Studies";
+import { Planner } from "./Planner";
+import { Review } from "./Reports";
 import { APK, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
 
-const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
+const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
 const tabOf = (r: string) => (/^(papers?|groups?|thesis|research)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : "more");
 const clockNow = () => { const d = new Date(); return { today: iso(d), now: d.getHours() * 60 + d.getMinutes() }; };
 

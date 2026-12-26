@@ -29,4 +29,5 @@ await Promise.all([
   shot(webkit, "phone-marks", "grades", 390, 800, { dark: true, tap: "CSE711" }),
   shot(webkit, "phone-routine", "week", 390, 800, { pdf: true }),
   shot(webkit, "phone-scores", "thesis", 390, 800, { show: ".sec:has(.plot)" }),
+  shot(webkit, "phone-planner", "planner", 390, 800, { show: ".sec:has(#want)" }),
 ]);

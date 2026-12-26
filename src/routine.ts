@@ -1,7 +1,9 @@
 import { DAYS } from "./dates";
 
 export type Piece = { text: string; x: number; y: number; page: number };
-export type FoundClass = { code: string; name: string; teacher: string; day: number; start: string; end: string; room: string };
+export type Meet = { day: number; start: string; end: string; room: string };
+/** One section of a course, with every day it meets. */
+export type FoundClass = { code: string; name: string; teacher: string; meets: Meet[] };
 
 const DAY = "(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?";
 const TIME = "\\d{1,2}[:.]\\d{2}\\s*(?:[ap]\\.?m\\.?)?";
@@ -46,16 +48,18 @@ export function findClasses(pieces: Piece[]): FoundClass[] {
       continue;
     }
     const teacher = text.slice(code.index! + code[0].length, times[0].index).replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9.)]+$/g, "").slice(0, 60);
+    const meets: Meet[] = [];
     times.forEach((m, i) => {
       const start = readTime(m[2]), end = m[3] ? readTime(m[3]) : "", rest = text.slice(m.index + m[0].length, times[i + 1]?.index);
       if (!start) return;
       for (const d of m[1].match(new RegExp(DAY, "gi"))!) {
-        const c = { code: key, name: "", teacher, day: dayOf(d), start, end: end > start ? end : "", room: rest.match(ROOM)?.[0] ?? "" };
-        found.set([key, teacher, c.day, start].join("|"), c);
+        const x = { day: dayOf(d), start, end: end > start ? end : "", room: rest.match(ROOM)?.[0] ?? "" };
+        if (!meets.some((y) => y.day === x.day && y.start === x.start)) meets.push(x);
       }
     });
+    if (meets.length) found.set([key, teacher, ...meets.map((x) => x.day + x.start)].join("|"), { code: key, name: "", teacher, meets });
   }
-  return [...found.values()].map((c) => ({ ...c, name: names.get(c.code) ?? "" })).sort((a, b) => a.code.localeCompare(b.code) || a.day - b.day || a.start.localeCompare(b.start));
+  return [...found.values()].map((c) => ({ ...c, name: names.get(c.code) ?? "" })).sort((a, b) => a.code.localeCompare(b.code) || a.meets[0].day - b.meets[0].day || a.meets[0].start.localeCompare(b.meets[0].start));
 }
 
 /** Reads the PDF on the device. Nothing is sent anywhere. */

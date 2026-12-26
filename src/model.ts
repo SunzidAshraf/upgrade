@@ -41,6 +41,13 @@ export const schemas = {
   bills: z.object({ id, name: text, credits: z.number().min(0).max(60), perCredit: money, waiver: pct, semesterFee: money, other: money, order: z.number() }),
   payments: z.object({ id, billId: id, amount: money, date, note: text }),
   dates: z.object({ id, title: text, date }),
+  // Sections you might take next semester.
+  options: z.object({
+    id, code: text, name: text, teacher: text, credits: z.number().min(0).max(30), must: z.boolean(),
+    meets: z.array(z.object({ day: z.number().int().min(0).max(6), start: time, end: time, room: text })).min(1).max(14),
+  }),
+  // What was finished and when, for the group report and the semester review.
+  history: z.object({ id, date, kind: z.enum(["task", "stage"]), owner: id, who: text, title: text, from: z.number().int().min(0).max(9).optional(), to: z.number().int().min(0).max(9).optional() }),
   settings: z.object({
     id: z.literal("main"), theme: z.enum(["system", "light", "dark"]), accent: z.enum(["blue", "slate", "teal", "plum", "rust"]),
     hidden: z.array(z.string()).max(40), lastBackup: optDate, started: date,
@@ -54,13 +61,15 @@ export type Data = { [T in Table]: Row<T>[] };
 export type Settings = Row<"settings">;
 export const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Data;
 
-const shape = Object.fromEntries(TABLES.map((t) => [t, z.array(schemas[t]).max(20000)])) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
+/** Tables added after version 1.0. Older backups do not have them. */
+export const NEWER: Table[] = ["options", "history"];
+const shape = Object.fromEntries(TABLES.map((t) => { const rows = z.array(schemas[t]).max(20000); return [t, NEWER.includes(t) ? rows.default([]) : rows]; })) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
 export const Backup = z.object({ app: z.literal("UpGrade"), version: z.literal(1), savedAt: z.string(), data: z.object(shape) });
 
 export const SECTIONS: [string, string][] = [
   ["papers", "Papers and projects"], ["groups", "Research groups"], ["thesis", "Thesis"],
   ["week", "Weekly routine"], ["assignments", "Assignments"], ["exams", "My exams"], ["duties", "Exam duties"],
-  ["grades", "Marks and CGPA"], ["tuition", "Tuition"], ["calendar", "Academic calendar"],
+  ["grades", "Marks and CGPA"], ["tuition", "Tuition"], ["calendar", "Academic calendar"], ["planner", "Semester planner"], ["review", "Semester review"],
 ];
 export const newSettings = (today: string, hidden: string[] = []): Settings => ({
   id: "main", theme: "system", accent: "blue", hidden, lastBackup: "", started: today, reminders: true, dayBefore: "09:00",

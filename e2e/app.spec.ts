@@ -22,7 +22,7 @@ const show = async (page: Page, route: string) => { await page.evaluate((r) => {
 const add = async (page: Page, what: string) => { await page.locator("nav .add").click(); await page.locator(".pick button", { hasText: what }).click(); };
 const dialog = (page: Page) => page.getByRole("dialog");
 const save = async (page: Page) => { await dialog(page).getByRole("button", { name: "Save", exact: true }).click(); await expect(dialog(page)).toBeHidden(); };
-const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups", "group-g1", "group-g2", "thesis", "week", "assignments", "exams", "grades", "more", "tuition", "calendar", "sections", "look", "reminders", "backup", "install", "paper-gone"];
+const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups", "group-g1", "group-g2", "thesis", "week", "assignments", "exams", "grades", "more", "tuition", "calendar", "planner", "review", "sections", "look", "reminders", "backup", "install", "paper-gone"];
 
 // Small iPhone, Android, iPhone, sideways iPhone, unfolded phone, iPad mini, iPad, sideways iPad, laptop
 for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841], [744, 1133], [820, 1180], [1180, 820], [1440, 900]])
@@ -56,6 +56,29 @@ for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841]
       const box = (await dialog(page).getByRole("button", { name: "Save", exact: true }).boundingBox())!;
       if (box.y + box.height > h) bad.push(`Save button is below the screen: ${Math.round(box.y + box.height)} of ${h}`);
       await dialog(page).getByRole("button", { name: "Cancel" }).click();
+      // The “Undo” message must not cover the last button once you scroll down.
+      await show(page, "group-g2");
+      await page.getByRole("checkbox", { name: "Make the results table" }).click();
+      await expect(page.locator("#toast")).toBeVisible();
+      const gap = await page.evaluate(() => { scrollTo(0, document.body.scrollHeight); const b = [...document.querySelectorAll("main button")].pop()!.getBoundingClientRect(); return document.querySelector("#toast")!.getBoundingClientRect().top - b.bottom; });
+      if (gap < 0) bad.push(`the message covers the last button by ${-gap}px`);
+      await page.getByRole("checkbox", { name: "Make the results table" }).click();
+      // Every panel of the newer features fits, and its last button is on screen.
+      const panel = async (route: string, open: () => Promise<void>, last: string) => {
+        await show(page, route); await open();
+        const b = (await dialog(page).getByRole("button", { name: last, exact: true }).boundingBox())!;
+        if (b.y + b.height > h + 1 || b.y < 0) bad.push(`${last} is off the screen in ${route}`);
+        bad.push(...(await dialog(page).evaluate((e, r) => [...(e.scrollWidth > e.clientWidth ? [`${r}: panel too wide`] : []), ...[...e.querySelectorAll<HTMLElement>("button,input,select")].filter((b) => b.getBoundingClientRect().height < 40 || b.scrollWidth > b.clientWidth + 1 && b.tagName === "BUTTON").map((b) => `${r}: small or cut off “${b.innerText || b.id}”`)], route)));
+        await page.keyboard.press("Escape"); await expect(dialog(page)).toBeHidden();
+      };
+      const press = (name: string | RegExp) => () => page.locator("main").getByRole("button", { name }).first().click();
+      await panel("planner", press("Use this plan"), "Save");
+      await panel("planner", press("Add"), "Save");
+      await panel("group-g2", press("Report who did what"), "Save page");
+      await panel("group-g2", async () => { await press("Change")(); await dialog(page).getByRole("button", { name: /Find a time/ }).click(); }, "Save");
+      await panel("thesis", press("Table for thesis"), "Copy table");
+      await panel("thesis", press("Compare two"), "Close");
+      await panel("exams", async () => { await page.getByRole("heading", { name: "CSE754 Midterm" }).click(); await dialog(page).getByRole("button", { name: /Plan the work/ }).click(); }, "Add 3 tasks");
       await show(page, "week");
       await page.locator("#routine").setInputFiles(routinePdf());
       await dialog(page).getByRole("checkbox").first().click();
@@ -302,4 +325,117 @@ test("offers a way out when the storage never opens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Try it with made-up data" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 12000 });
+});
+test("plans a semester from a routine PDF, starts it, and can undo", async ({ page }) => {
+  await personal(page);
+  await show(page, "tuition");
+  await page.getByRole("button", { name: "Add semester" }).click();
+  await dialog(page).getByLabel("Credits").fill("9"); await dialog(page).getByLabel("Waiver, %").fill("50"); await dialog(page).getByLabel("Semester fee").fill("4500");
+  await save(page);
+  await show(page, "planner");
+  await page.locator("#routine").setInputFiles(routinePdf());
+  for (const c of ["TST701", "TST702", "TST703", "TST708"]) await dialog(page).getByRole("checkbox", { name: new RegExp(`^${c}`) }).click();
+  await dialog(page).getByRole("button", { name: "Add 4" }).dblclick();
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.locator("main button.row")).toHaveCount(4);
+  // TST702 and TST708 are both on Monday, so only two of the four sets of three work.
+  await expect(page.getByRole("heading", { name: "2 ways that fit" })).toBeVisible();
+  await expect(page.locator(".big")).toHaveText("Tk 34,200");
+  await expect(page.locator(".card", { has: page.getByRole("button", { name: "Use this plan" }) }).first().locator("p:nth-child(1)")).toHaveText([/^TST701/, /^TST702/, /^TST703/]);
+  await page.getByLabel("Grade you expect").selectOption("B+");
+  await expect(page.getByText("CGPA with these grades: 3.30")).toBeVisible();
+  await page.getByRole("button", { name: /TST708/ }).click();
+  await dialog(page).getByLabel("How sure are you?").selectOption("yes");
+  await save(page);
+  await expect(page.getByRole("heading", { name: "1 way that fits" })).toBeVisible();
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await dialog(page).getByLabel("Semester name").fill("Summer 2027");
+  await save(page);
+  await expect(page.getByRole("button", { name: /TST708 Made-up Course 8/ })).toBeVisible();
+  await show(page, "grades");
+  await expect(page.locator("main h2", { hasText: "TST" })).toHaveCount(3);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("main h2", { hasText: "TST" })).toHaveCount(0);
+  await show(page, "week");
+  await expect(page.getByText("Your week is empty.")).toBeVisible();
+});
+test("group report counts work, follows a new name, and saves a page", async ({ page }) => {
+  await demo(page);
+  await show(page, "group-g2");
+  await page.getByRole("checkbox", { name: "Make the results table" }).click();
+  await page.locator("main").getByRole("button", { name: /Student E\s*e@example.com/ }).click();
+  await dialog(page).getByLabel("Name").fill("Student Z");
+  await save(page);
+  await page.getByRole("button", { name: "Report who did what" }).click();
+  await expect(dialog(page).locator(".row", { hasText: /^Student Z/ })).toContainText("2 finished");
+  await expect(dialog(page).locator(".row", { hasText: "Make the results table" })).toContainText("Student Z, 8 Feb 2027");
+  const [file] = await Promise.all([page.waitForEvent("download"), dialog(page).getByRole("button", { name: "Save page" }).click()]);
+  expect(file.suggestedFilename()).toBe("Group-2-report.html");
+  const text = readFileSync((await file.path())!, "utf8");
+  expect(text).toContain("Student Z"); expect(text).not.toContain("example.com");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("checkbox", { name: "Make the results table" }).click(); // reopened work no longer counts
+  await page.getByRole("button", { name: "Report who did what" }).click();
+  await expect(dialog(page).locator(".row", { hasText: /^Student Z/ })).toContainText("1 finished, 1 open");
+});
+test("thesis table and comparing two runs", async ({ page }) => {
+  await demo(page);
+  await show(page, "thesis");
+  await page.getByRole("button", { name: "Table for thesis" }).click();
+  await expect(dialog(page).getByLabel("What the score measures")).toHaveValue("Accuracy (%)");
+  await expect(page.locator("#tex")).toContainText("\\textbf{Smaller learning rate} & 10 epochs, learning rate 0.0003 & \\textbf{73.8}");
+  await dialog(page).getByLabel("Best score is the").selectOption("low");
+  await expect(page.locator("#tex")).toContainText("\\textbf{71.2}");
+  await dialog(page).getByLabel("For").selectOption("word");
+  await expect(dialog(page).locator("table b")).toHaveText(["Baseline", "71.2"]);
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Compare two" }).click();
+  await dialog(page).getByLabel("First").selectOption({ index: 0 });
+  await dialog(page).getByLabel("Second").selectOption({ index: 2 });
+  await expect(dialog(page)).toContainText("71.2 to 72.1");
+  await expect(dialog(page).locator(".row")).toHaveText(["batch 32→batch 16"]);
+});
+test("finds a free time for a meeting and plans the work before an exam", async ({ page }) => {
+  await demo(page);
+  await show(page, "group-g2");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await dialog(page).getByRole("button", { name: /Find a time/ }).click();
+  const chip = dialog(page).locator(".stages button").nth(2), text = await chip.innerText();
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await save(page);
+  await expect(page.locator(".next h2")).toHaveText(text);
+  await show(page, "exams");
+  await page.getByRole("heading", { name: "CSE754 Midterm" }).click();
+  await dialog(page).getByRole("button", { name: /Plan the work/ }).click();
+  await dialog(page).getByLabel("Steps").fill("Read week 1\nRead week 2");
+  await dialog(page).locator("#day-1").fill("2027-03-01");
+  await dialog(page).getByRole("button", { name: "Add 2 tasks" }).dblclick();
+  await show(page, "upcoming");
+  await expect(page.locator(".row", { hasText: "CSE754 Midterm: Read week 2" })).toHaveCount(1);
+  await expect(page.locator(".row", { hasText: "CSE754 Midterm: Read week 2" })).toContainText("In 21 days");
+});
+test("forecast and semester review", async ({ page }) => {
+  await demo(page);
+  await show(page, "grades");
+  await page.locator("main h2", { hasText: "CSE711" }).click();
+  await expect(page.locator(".sec", { hasText: "Forecast" })).toContainText(/Likely final mark\s*\d+ to \d+/);
+  await show(page, "paper-p1");
+  await page.getByRole("button", { name: "Move to writing" }).click();
+  await show(page, "review");
+  await expect(page.locator(".row", { hasText: "Low-light object detection" })).toContainText("Reading to writing");
+  await expect(page.locator(".row", { hasText: "Group tasks finished" })).toContainText("4");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save page" }).click()]);
+  expect(file.suggestedFilename()).toBe("This-semester-in-review.html");
+});
+test("a routine PDF is dropped when you leave the page while it is read", async ({ page }) => {
+  await personal(page);
+  await show(page, "week");
+  await page.locator("#routine").setInputFiles(routinePdf());
+  await page.evaluate(() => { location.hash = "planner"; });
+  await expect(page.getByRole("heading", { name: "Plan a semester" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(dialog(page)).toBeHidden();
+  await page.locator("#routine").setInputFiles(routinePdf());
+  await expect(dialog(page).getByRole("heading", { name: "Which might you take?" })).toBeVisible();
 });

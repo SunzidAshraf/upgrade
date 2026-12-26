@@ -1,10 +1,13 @@
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { calendarFile, classesEnd } from "./calendar";
+import { combos, forecast, freeTimes, studyDays } from "./plan";
 import { findClasses, readTime } from "./routine";
+import { compareRuns, docPage, docText, groupReport, guessMeasure, latexTable, semesterReview, wordTable } from "./tables";
 import { addDays, clock, countdown, dayLabel, daysBetween, parse, relative } from "./dates";
 import { backupDue, bill, cgpa, idleDays, marks, nextMeeting, reminders, summary, weeksAhead } from "./logic";
-import { emptyData, newSettings, type Row } from "./model";
+import Dexie from "dexie";
+import { TABLES, NEWER, emptyData, newSettings, type Row } from "./model";
 import { sample } from "./sample";
 import { Store, readBackup } from "./store";
 
@@ -167,13 +170,127 @@ describe("routine PDF", () => {
       ...row(258, [127, "4"], [169, "ABC726"], [246, "TWO"], [303, "Saturday"], [368, "2:00pm"]),
     ]);
     expect(l).toEqual([
-      { code: "ABC711", name: "Generative Learning", teacher: "ONE", day: 1, start: "18:30", end: "", room: "" },
-      { code: "ABC726", name: "Information and Human Factors", teacher: "TWO", day: 6, start: "14:00", end: "", room: "" },
+      { code: "ABC711", name: "Generative Learning", teacher: "ONE", meets: [{ day: 1, start: "18:30", end: "", room: "" }] },
+      { code: "ABC726", name: "Information and Human Factors", teacher: "TWO", meets: [{ day: 6, start: "14:00", end: "", room: "" }] },
     ]);
   });
   test("reads two days, end times and rooms on one row", () => {
     const l = findClasses(row(500, [10, "ABC110-02"], [80, "XYZ"], [120, "Sunday, Tuesday 08:00 AM - 09:20 AM 09B-12C"], [300, "Thu 11:00 AM-1:50 PM 10A-04L"]));
-    expect(l.map((c) => [c.day, c.start, c.end, c.room])).toEqual([[0, "08:00", "09:20", "09B-12C"], [2, "08:00", "09:20", "09B-12C"], [4, "11:00", "13:50", "10A-04L"]]);
+    expect(l.flatMap((c) => c.meets).map((c) => [c.day, c.start, c.end, c.room])).toEqual([[0, "08:00", "09:20", "09B-12C"], [2, "08:00", "09:20", "09B-12C"], [4, "11:00", "13:50", "10A-04L"]]);
   });
   test("finds nothing in other text", () => expect(findClasses(row(1, [1, "Meet on Monday 6:30pm in room 204"]))).toEqual([]));
+});
+
+describe("semester planner", () => {
+  const o = (code: string, day: number, start = "18:30", must = false, id = code + day + start) => ({ id, code, name: "", teacher: "", credits: 3, must, meets: [{ day, start, end: start === "18:30" ? "21:30" : "17:00", room: "" }] });
+  const codes = (l: ReturnType<typeof combos>) => l.map((c) => c.picks.map((p) => p.code + p.meets[0].day).join(" "));
+  test("only plans without clashes, fewest days first", () => {
+    expect(codes(combos([o("A", 1), o("B", 1), o("C", 2), o("D", 1, "14:00")], 2))).toEqual(["A1 D1", "B1 D1", "A1 C2", "B1 C2", "C2 D1"]);
+  });
+  test("the order of the courses in storage does not matter", () => {
+    const l = [o("A", 1), o("B", 1), o("C", 2), o("A", 3), o("D", 4)];
+    expect(codes(combos(l.slice().reverse(), 2))).toEqual(codes(combos(l, 2)));
+  });
+  test("two sections of one course are never taken together", () => expect(codes(combos([o("A", 1), o("A", 2), o("B", 3)], 2))).toEqual(["A1 B3", "A2 B3"]));
+  test("must-take courses are in every plan", () => {
+    expect(codes(combos([o("A", 1), o("B", 2), o("C", 3, "18:30", true)], 2))).toEqual(["A1 C3", "B2 C3"]);
+    expect(combos([o("A", 1, "18:30", true), o("B", 1, "18:30", true)], 2)).toEqual([]);
+    expect(combos([o("A", 1, "18:30", true), o("B", 2, "18:30", true)], 1)).toEqual([]);
+  });
+  test("back-to-back classes are fine, and big lists stop in time", () => {
+    const a = o("A", 1), b = o("B", 1, "14:00"); b.meets[0].end = "18:30";
+    expect(combos([a, b], 2)).toHaveLength(1);
+    const t = performance.now(), many = Array.from({ length: 40 }, (_, i) => o(`X${i}`, i % 7, i % 2 ? "14:00" : "18:30"));
+    expect(combos(many, 5).length).toBe(3000);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+});
+describe("free times and study days", () => {
+  const d = sample(T);
+  test("never on top of a class or meeting, or on a Friday", () => {
+    const l = freeTimes(d, addDays(T, 1));
+    expect(l).toHaveLength(6);
+    for (const x of l) {
+      expect(parse(x.date).getDay()).not.toBe(5);
+      const at = Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3));
+      for (const s of d.slots.filter((s) => s.day === parse(x.date).getDay())) expect(at + 60 <= Number(s.start.slice(0, 2)) * 60 + Number(s.start.slice(3)) || at >= Number(s.end.slice(0, 2)) * 60 + Number(s.end.slice(3))).toBe(true);
+      for (const e of d.events.filter((e) => e.date === x.date && e.kind !== "assignment")) expect(Math.abs(at - (Number(e.time.slice(0, 2)) * 60 + Number(e.time.slice(3))))).toBeGreaterThanOrEqual(60);
+    }
+  });
+  test("a full day offers nothing", () => expect(freeTimes({ ...emptyData(), slots: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ id: String(day), title: "", day, start: "08:00", end: "22:00", place: "", kind: "class" })) }, T)).toEqual([]));
+  test("study days avoid busy days and stay before the exam", () => {
+    const busy = { ...emptyData(), tasks: [0, 1, 3, 4].map((n) => ({ id: String(n), title: "", date: addDays(T, n), done: false, paperId: "" })) };
+    expect(studyDays(busy, T, addDays(T, 6), 2)).toEqual([addDays(T, 2), addDays(T, 5)]);
+    expect(studyDays(busy, T, addDays(T, 1), 3)).toEqual([T, T, T]);
+  });
+});
+describe("forecast", () => {
+  test("waits for three marks", () => expect([forecast(course([[10, 9], [90, null]])), forecast(course([[50, 40], [50, 45]]))]).toEqual([{ ready: false, more: 2 }, { ready: false, more: 0 }]));
+  test("equal marks still leave some doubt", () => {
+    const f = forecast(course([[10, 8], [10, 8], [10, 8], [70, null]]));
+    if (!f.ready) throw new Error();
+    expect(f.low).toBeLessThan(80); expect(f.high).toBeGreaterThan(80); expect(f.high - f.low).toBeLessThan(20);
+  });
+  test("uneven marks give a wider range, never outside what is possible", () => {
+    const a = forecast(course([[10, 8], [10, 8], [10, 8], [70, null]])), b = forecast(course([[10, 2], [10, 10], [10, 6], [70, null]]));
+    if (!a.ready || !b.ready) throw new Error();
+    expect(b.high - b.low).toBeGreaterThan(a.high - a.low); expect(b.low).toBeGreaterThanOrEqual(18); expect(b.high).toBeLessThanOrEqual(88);
+  });
+  test("is right about 8 times out of 10 in made-up semesters", () => {
+    let seed = 7, hit = 0;
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, normal = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r());
+    for (let k = 0; k < 4000; k++) {
+      const p = [10, 10, 10, 30, 40].map((w) => [w, (w * Math.min(100, Math.max(0, 75 + 9 * normal()))) / 100]), end = p.reduce((a, x) => a + x[1], 0);
+      const f = forecast(course(p.map(([w, g], i) => [w, i < 3 ? g : null])));
+      if (f.ready && end >= f.low - 0.5 && end <= f.high + 0.5) hit++;
+    }
+    expect(hit / 4000).toBeGreaterThan(0.77); expect(hit / 4000).toBeLessThan(0.88);
+  });
+});
+describe("reports", () => {
+  const d = sample(T);
+  test("group report counts each person's work and leaves out emails", () => {
+    const r = groupReport(d, d.groups[1], addDays(T, -30), T), t = docText(r);
+    expect(r.parts[0].rows).toEqual([["Student D", "1 finished, 1 open, 1 carried over"], ["Student E", "1 finished, 1 open"], ["Whole group", "1 finished"]]);
+    expect(t).toContain("- Collect the sign images: Student D, 1 Feb 2027");
+    expect(t + docPage(r)).not.toMatch(/example\.com|Today/);
+    expect(groupReport(d, d.groups[1], T, T).parts[1].rows).toHaveLength(1);
+  });
+  test("a saved page cannot run code hidden in a name", () => expect(docPage({ title: "<script>x</script>", sub: "", parts: [{ title: "a", rows: [["<img src=x onerror=y>"]] }] })).not.toMatch(/<script|<img/));
+  test("semester review", () => {
+    const t = docText(semesterReview(d, "This semester", addDays(T, -13), T, T, () => true));
+    expect(t).toContain("Courses, GPA 4.00 if grades go as expected");
+    expect(t).toContain("- Low-light object detection: Reading to experiments");
+    expect(t).toContain("- Group tasks finished: 4");
+    expect(docText(semesterReview(d, "This semester", T, T, T, (s) => s !== "tuition"))).not.toContain("Tuition");
+  });
+  test("thesis tables mark the best run and stay valid LaTeX", () => {
+    const runs = [{ id: "a", title: "Base_1", settings: "batch 32\nlr 1e-3", result: "Accuracy 71.2%", date: T, score: 71.2 }, { id: "b", title: "50% data & more", settings: "", result: "", date: T, score: 80 }, { id: "c", title: "Failed", settings: "", result: "", date: T }];
+    const x = latexTable(runs, "Accuracy (%)", false);
+    expect(x).toContain("Run & Settings & Accuracy (\\%) \\\\");
+    expect(x).toContain("Base\\_1 & batch 32, lr 1e-3 & 71.2 \\\\");
+    expect(x).toContain("\\textbf{50\\% data \\& more} &  & \\textbf{80} \\\\");
+    expect(latexTable(runs, "Loss", true)).toContain("\\textbf{71.2}");
+    expect(wordTable(runs, "Accuracy", false).html).toContain("<b>80</b>");
+    expect(guessMeasure(runs)).toBe("Accuracy (%)");
+  });
+  test("comparing runs finds what changed", () => {
+    const run = (settings: string) => ({ id: settings, title: "", settings, result: "", date: T });
+    expect(compareRuns(run("10 epochs, batch 32, Adam"), run("10 epochs, batch 16\nSGD"))).toEqual({ changed: [["batch 32", "batch 16"]], onlyA: ["Adam"], onlyB: ["SGD"], same: ["10 epochs"] });
+    expect(compareRuns(run("learning rate 1e-3"), run("learning rate 3e-4")).changed).toHaveLength(1);
+  });
+});
+test("data from version 1.2 opens, and its backups still restore", async () => {
+  const old = new Dexie("upgrade-personal"), full = sample(T);
+  await Dexie.delete("upgrade-personal");
+  old.version(1).stores({ ...Object.fromEntries(TABLES.filter((t) => !NEWER.includes(t)).map((t) => [t, "id"])), recovery: "id" });
+  await old.table("tasks").bulkPut(full.tasks); await old.table("settings").bulkPut(full.settings); old.close();
+  const s = new Store("personal");
+  await s.start();
+  expect((await s.read()).tasks).toHaveLength(full.tasks.length);
+  const { options: _o, history: _h, ...before } = full;
+  const back = readBackup(JSON.stringify({ app: "UpGrade", version: 1, savedAt: "", data: before })).data;
+  expect([back.options, back.history, back.papers.length]).toEqual([[], [], 3]);
+  await s.restore(back);
+  expect((await s.read()).papers).toHaveLength(3);
 });
