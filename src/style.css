@@ -145,3 +145,15 @@ h2[tabindex]{outline:0}
 h1,h2,h3{text-wrap:balance}
 /* the last button can always be scrolled clear of the “Undo” message */
 html{scroll-padding-bottom:168px}
+/* degree plan */
+.parts{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);margin:14px 0 12px}.parts i{background:var(--accink)}.parts i+i{opacity:.55}.parts i+i+i{opacity:.28}
+.parts.thin2{height:6px;margin:8px 0}.keys{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mute)}.keys li{display:flex;align-items:center;gap:7px}.keys i{width:10px;height:10px;border-radius:3px;background:var(--accink)}.keys li:nth-child(2) i{opacity:.55}.keys li:nth-child(3) i{opacity:.28}.keys li:nth-child(4) i{background:var(--line)}
+.mark{width:26px;height:26px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;border:2px solid var(--line)}.mark svg{width:15px;height:15px;stroke-width:3}.mark.ok{background:var(--tint);color:var(--accink);border-color:transparent}.mark.warn{background:var(--warnbg);color:var(--warn);border-color:transparent}
+/* search and reading */
+.find{margin:0 -8px 0 0;color:var(--mute)}
+.search{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 4px 0 14px;margin-bottom:18px;color:var(--mute)}.search:focus-within{border-color:var(--accink);box-shadow:0 0 0 1px var(--accink)}.search input{flex:1;min-height:50px;border:0;background:none;color:var(--ink);font-size:17px;padding:0 8px;outline:0;appearance:none;-webkit-appearance:none}.search input::-webkit-search-cancel-button{display:none}.search .back{margin:0}
+mark{background:var(--tint2);color:inherit;border-radius:3px}.found{max-width:760px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.add-note{color:var(--accink);font-weight:600;font-size:15px}.row .t>p.pre{margin-top:4px}.open{flex:none;width:44px;height:44px;margin:-4px -8px -4px 0;display:grid;place-items:center}
+/* The results get the room of the bottom bar while the keyboard is open. */
+@media (max-width:479px) and (max-height:560px){body:has(.search input:focus) nav{display:none}}

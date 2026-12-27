@@ -3,11 +3,12 @@ import { clock, dayInline, dayLabel } from "./dates";
 import { idleDays, NUDGE, nextMeeting, progress, summary } from "./logic";
 import { STAGES, type Row } from "./model";
 import { CompareRuns, GroupReport, RunTable } from "./Reports";
+import { ReadingLink } from "./Reading";
 import { uid } from "./store";
 import { ChapterForm, ExperimentForm, FinishForm, finished, GroupForm, GroupTaskForm, LinkForm, LogForm, MeetingForm, MemberForm, PaperForm, StepForm, TaskForm } from "./forms";
 import { AddButton, Avatar, Bar, Empty, Head, Hero, Icon, Link, List, Rel, Section, Tabs, TickRow, Tile, go, useApp } from "./ui";
 
-export const useResearchTabs = () => { const { shown } = useApp(); return ([["papers", "Papers"], ["groups", "Groups"], ["thesis", "Thesis"]] as [string, string][]).filter((t) => shown(t[0])); };
+export const useResearchTabs = () => { const { shown } = useApp(); return ([["papers", "Papers"], ["groups", "Groups"], ["thesis", "Thesis"], ["reading", "Reading"]] as [string, string][]).filter((t) => shown(t[0])); };
 const Notes = ({ owner }: { owner: string }) => {
   const { d, open } = useApp(), [all, setAll] = useState(false), l = d.logs.filter((x) => x.owner === owner).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
   if (!l.length) return <Empty>Nothing written yet.</Empty>;
@@ -45,7 +46,7 @@ export function Paper({ id }: { id: string }) {
       {next.length ? <div className="acts">{next.map((i, k) => <button key={i} className={`btn ${k ? "q" : ""}`} onClick={() => move(i)}>{next.length > 1 ? STAGES[i] : `Move to ${STAGES[i].toLowerCase()}`}</button>)}</div> : <p className="m">This paper is finished.</p>}</div></Section>
     <Section title="Progress"><div className="card"><Slide p={p} k="code" label="Code" /><Slide p={p} k="writing" label="Writing" /></div></Section></div>
     <div className="col"><Section title="Tasks" right={<Link onClick={() => open(<TaskForm paperId={id} />)}>Add</Link>}>{tasks.length ? <List>{tasks.map((t) => <TickRow key={t.id} title={t.title} sub={t.done ? undefined : dayLabel(t.date, today)} on={t.done} onOpen={() => open(<TaskForm x={t} />)} onTick={() => act(t.done ? "Task reopened" : "Task done", async (w) => { await w.patch("tasks", t.id, { done: !t.done }); await w.patch("papers", id, { touched: today }); })} />)}</List> : <Empty>No tasks yet.</Empty>}</Section>
-      <Meetings owner={id} title="Supervisor meetings" /></div></div></>;
+      <Meetings owner={id} title="Supervisor meetings" /><ReadingLink of={id} /></div></div></>;
 }
 export function Groups() {
   const { d, today, open } = useApp(), tabs = useResearchTabs();
@@ -95,7 +96,7 @@ export function Thesis() {
     <section className="card"><div className="h"><div><p className="m">Thesis progress</p><p className="big">{pc}%</p></div><p className="m" style={{ textAlign: "end" }}>{done} of {steps.length} steps done{next && <><br />Next: {next.title}</>}</p></div><div style={{ marginTop: 12 }}><Bar v={pc} /></div></section>
     <Section title="Steps" right={<Link onClick={() => open(<StepForm />)}>Add</Link>}>{steps.length ? <List>{steps.map((s) => <TickRow key={s.id} title={s.title} on={s.done} onOpen={() => open(<StepForm x={s} />)} onTick={() => act(s.done ? "Step reopened" : "Step done", (w) => w.patch("steps", s.id, { done: !s.done }))} />)}</List> : <Empty>No steps yet.</Empty>}</Section>
     <Section title="Report" right={<Link onClick={() => open(<ChapterForm />)}>Add</Link>}>{chapters.length ? <List>{chapters.map((c) => <button className="row" key={c.id} onClick={() => open(<ChapterForm x={c} />)}><span className="g"><h3 style={{ marginBottom: 6 }}>{c.title}</h3><Bar v={c.progress} /></span><b>{c.progress}%</b></button>)}</List> : <Empty>No chapters yet.</Empty>}</Section></div>
-    <div className="col"><Meetings owner="thesis" title="Meetings and log" />
+    <div className="col"><Meetings owner="thesis" title="Meetings and log" /><ReadingLink of="thesis" />
       <Section title="Code and experiments" right={<Link onClick={() => open(<ExperimentForm />)}>Add</Link>}>{runs.length > 1 && <Scores runs={runs} />}{exps.length ? <List>{exps.map((e) => <button className="row ends" key={e.id} onClick={() => open(<ExperimentForm x={e} />)}><Tile date={e.date} /><span className="g"><h3>{e.title}</h3>{e.settings && <small className="pre">{e.settings}</small>}{e.result && <p className="pre">{e.result}</p>}</span>{e.score !== undefined && <b>{three(e.score)}</b>}</button>)}</List> : <Empty>Write down each run: what you tried, the settings and the result.</Empty>}{exps.length > 1 && <div className="two" style={{ marginTop: 10 }}><button className="btn q" onClick={() => open(<CompareRuns />)}>Compare two</button><button className="btn q" onClick={() => open(<RunTable />)}>Table for thesis</button></div>}</Section>
       <Section title="Links" right={<Link onClick={() => open(<LinkForm />)}>Add</Link>}>{d.links.length ? <List>{d.links.map((l) => <div className="row" key={l.id}>{/^https?:\/\//i.test(l.url) ? <a className="g" href={l.url} target="_blank" rel="noopener noreferrer">{l.title}</a> : <span className="g">{l.title}</span>}<Link onClick={() => open(<LinkForm x={l} />)}>Edit</Link></div>)}</List> : <Empty>Keep your code repository, report and dataset links here.</Empty>}</Section></div></div></>;
 }

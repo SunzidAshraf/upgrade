@@ -5,7 +5,7 @@ import { STAGES, type Data, type Row } from "./model";
 /** A one-page report. The same content is shown, copied as text and saved as a page. */
 export type Doc = { title: string; sub: string; parts: { title: string; rows: [string, string?][]; none?: string }[] };
 export const docText = (d: Doc) => [d.title, d.sub, ...d.parts.flatMap((p) => ["", p.title, ...(p.rows.length ? p.rows.map(([a, b]) => `- ${a}${b ? `: ${b}` : ""}`) : [p.none ?? "Nothing"])])].join("\n");
-const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
+export const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
 export const docPage = (d: Doc) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(d.title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#17191c}h1{margin:0;font-size:28px}h2{font-size:18px;margin:28px 0 6px}p{margin:0;color:#5c6066}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-top:1px solid #ddd;vertical-align:top}td+td{text-align:right;padding-left:16px}@media print{body{margin:0 auto}}</style><h1>${html(d.title)}</h1><p>${html(d.sub)}</p>${d.parts.map((p) => `<h2>${html(p.title)}</h2>${p.rows.length ? `<table>${p.rows.map(([a, b]) => `<tr><td>${html(a)}</td><td>${html(b ?? "")}</td></tr>`).join("")}</table>` : `<p>${html(p.none ?? "Nothing")}</p>`}`).join("")}</html>`;
 
 const inside = (date: string, from: string, to: string) => date >= from && date <= to;
@@ -40,6 +40,7 @@ export function semesterReview(d: Data, semester: string, from: string, to: stri
     ...(shown("duties") ? [["Exam duties", String(hit(d.events).filter((e) => e.kind === "duty" && e.date < today).length)] as [string, string]] : []),
     ...(shown("groups") ? [["Group meetings and notes", String(logs.filter((l) => ids.has(l.owner)).length)], ["Group tasks finished", String(hit(d.history).filter((h) => h.kind === "task").length)]] as [string, string][] : []),
     ...(shown("thesis") ? [["Thesis meetings and notes", String(logs.filter((l) => l.owner === "thesis").length)], ["Experiments run", String(runs.length)]] as [string, string][] : []),
+    ...(shown("reading") ? [["Papers read", String(d.readings.filter((r) => r.read && inside(r.readOn, from, to)).length)] as [string, string]] : []),
     ...(shown("tuition") ? [["Tuition paid", `Tk ${Math.round(paid).toLocaleString("en-US")}`] as [string, string]] : []),
   ];
   return {
@@ -53,8 +54,8 @@ export function semesterReview(d: Data, semester: string, from: string, to: stri
 }
 
 type Run = Row<"experiments">;
-const tex = (s: string) => s.replace(/\\/g, "\u0000").replace(/([%&_#${}])/g, "\\$1").replace(/~/g, "\\textasciitilde{}").replace(/\^/g, "\\textasciicircum{}").replace(/\u0000/g, "\\textbackslash{}");
-const oneLine = (s: string) => s.split(/\s*\n\s*/).filter(Boolean).join(", ");
+export const tex = (s: string) => s.replace(/\\/g, "\u0000").replace(/([%&_#${}])/g, "\\$1").replace(/~/g, "\\textasciitilde{}").replace(/\^/g, "\\textasciicircum{}").replace(/\u0000/g, "\\textbackslash{}");
+export const oneLine = (s: string) => s.split(/\s*\n\s*/).filter(Boolean).join(", ");
 /** The best runs, by score. Several can share it. */
 const bestOf = (runs: Run[], low: boolean) => { const v = runs.flatMap((r) => (r.score === undefined ? [] : [r.score])); return v.length ? (low ? Math.min(...v) : Math.max(...v)) : null; };
 export function latexTable(runs: Run[], measure: string, low: boolean) {

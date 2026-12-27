@@ -14,6 +14,8 @@ Choose **Try it with made-up data** to look around. Everyone and everything in t
 
 <img src="docs/phone-routine.png" width="230" alt="Picking classes found in a routine PDF, with a warning about two at the same time"> <img src="docs/phone-scores.png" width="230" alt="Experiment scores as a chart above the list of runs"> <img src="docs/phone-planner.png" width="230" alt="Semester planner: courses that fit together, with cost and CGPA">
 
+<img src="docs/phone-degree.png" width="230" alt="Degree plan: credits finished, planned and left, and the grades a CGPA goal needs"> <img src="docs/phone-search.png" width="230" alt="Search results from the reading list, a research group and meeting notes"> <img src="docs/phone-reading.png" width="230" alt="Papers to read and papers already read, each with a note on what it found, in dark mode">
+
 <img src="docs/tablet.png" width="480" alt="A research group on an iPad, with tasks carried over from the last meeting">
 
 ## Why it exists
@@ -24,10 +26,13 @@ A master's student who also does research and helps run thesis groups keeps thei
 
 - **Today:** classes, consultation hours, meetings, exams, deadlines and personal tasks in time order, with a line showing the time now.
 - **Research:** papers with a stage and separate code and writing progress. Thesis groups with a meeting log, where unfinished tasks carry over to the next meeting. Your own thesis, with steps, chapters and an experiment log that charts your scores from run to run. Compare two runs to see which settings changed, or copy the log as a LaTeX or Word table with the best run in bold.
+- **Reading list:** papers to read, each with a note on what it found and the project it is for. Paste BibTeX from Google Scholar or Zotero to add many at once. What you have read becomes a LaTeX or Word table for the related work chapter.
 - **Group reports:** who finished which task and when, on one page for the supervisor. Emails are left out.
 - **Studies:** weekly routine, assignments, exams and exam duties. Choose the university's routine PDF, tick your classes, and they are in your week, with a warning when two are at the same time. Marks show what you still need for an A. The CGPA calculator lets you try different grades. After three marks, a forecast shows the range your final mark will likely fall in.
 - **Semester planner:** add the courses you might take, by hand or from the routine PDF. It lists every set that fits together, fewest days on campus first, with the cost after your waiver and the CGPA it could lead to. One tap sets up the semester.
+- **Degree plan:** credits finished, planned and left, semester by semester, and the grades you need for the CGPA you want. The rules of BRACU's M.Sc. and M.Engg. in CSE are built in, such as CSE791 before the thesis and at most two electives from outside your specialization. For any other degree, enter the credits yourself.
 - **Ahead:** a view of the next six weeks shows which one is busiest. When you set a meeting, it finds hours you are free. Before an exam or deadline, it can spread the work over your quietest days. One calendar file puts classes, meetings, exams and deadlines in Apple, Google, Samsung or Outlook calendar.
+- **Search:** one box for tasks, notes, students, papers, courses, exams and the rest.
 - **More:** tuition and payments, academic calendar, a one-page semester review, twelve colours that also change the logo, light and dark themes.
 
 Grades follow BRAC University's scale, where 90 or more is an A. UpGrade is a personal project and is not affiliated with the university.
@@ -53,16 +58,19 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 - `src/model.ts`: what is stored, and the checks it must pass
 - `src/logic.ts`: marks, CGPA, tuition and reminder times
 - `src/plan.ts`: course combinations, free hours, study days and the marks forecast
+- `src/credits.ts`: the degree plan, with BRACU's courses and rules
+- `src/cite.ts`: reads BibTeX and makes the related work table
+- `src/find.ts`: the search
 - `src/tables.ts`: reports, the semester review and thesis tables
 - `src/routine.ts`: finds classes in a routine PDF by where the text sits on the page (PDF.js reads the file)
 - `src/calendar.ts`: the calendar file
 - `src/theme.ts`: the colours and the logo, also used to draw every app icon
 - `src/store.ts`: storage, undo, backup and restore
-- `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `Planner.tsx`, `Reports.tsx`, `More.tsx`: the screens
+- `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `Planner.tsx`, `Degree.tsx`, `Reading.tsx`, `Search.tsx`, `Reports.tsx`, `More.tsx`: the screens
 
 ## Tests
 
-Unit tests cover dates, grades, fees, reminder times, calendar files, routine reading, course combinations, the forecast, thesis tables and damaged backups. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
+Unit tests cover dates, grades, fees, reminder times, calendar files, routine reading, course combinations, degree rules, BibTeX, search, the forecast, thesis tables and damaged backups. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
 
 ```
 npm install
@@ -79,9 +87,8 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 - iPhone and iPad layouts are tested with Safari's engine, not yet on real devices.
 - The routine reader is made for BRACU's postgraduate routine of Fall 2026, where each row has a course code, a day and a time. That PDF has no end times, so you choose the class length. A scanned PDF can't be read.
 - The calendar file is a copy. Later changes in UpGrade do not reach the calendar.
-- The planner does not know prerequisites, seat limits or credit rules. Check those with the university.
+- The semester planner does not know prerequisites or seat limits. The degree rules come from BRACU's programme page as read in December 2026. Check both with the university.
 - The forecast assumes the rest of the course goes like the marks so far. In made-up semesters it is right about 8 times out of 10.
 - Group reports count tasks finished in version 1.3 or later.
-- There is no degree plan.
 
 Designed by [Sunzid Ashraf Mahi](https://sunzidashraf.vercel.app).

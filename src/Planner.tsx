@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clock, DAYS, minutes } from "./dates";
 import { bill, cgpa } from "./logic";
 import { GRADES, type Row } from "./model";
-import { Form } from "./forms";
+import { Form, unplan } from "./forms";
 import { clashes, combos, hm, overlaps, type Combo } from "./plan";
 import { readRoutine, type FoundClass } from "./routine";
 import { uid } from "./store";
@@ -80,6 +80,7 @@ const StartForm = ({ c, grade }: { c: Combo; grade: string }) => {
         for (const m of p.meets) await w.put("slots", { id: uid(), kind: "class", title: nameOf(p), day: m.day, start: m.start, end: m.end, place: m.room });
         if (!d.courses.some((x) => x.code === p.code && x.semester === v.name)) await w.put("courses", { id: uid(), code: p.code, name: p.name, credits: p.credits, grade, finished: false, semester: v.name, items: [] });
       }
+      await unplan(w, c.picks.map((p) => p.code));
       if (v.bill === "yes" && last) await w.put("bills", { ...last, id: uid(), name: v.name, credits: c.credits, other: 0, order: last.order + 1 });
     }} />;
 };

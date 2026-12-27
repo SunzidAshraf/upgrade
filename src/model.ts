@@ -15,6 +15,9 @@ export const GRADES = [
 ] as const;
 export const STAGES = ["Idea", "Reading", "Code", "Experiments", "Writing", "Submitted", "Under review", "Revision", "Accepted", "Rejected"];
 
+/** What a course counts as in the degree, when you choose it yourself. */
+const counts = z.enum(["core", "elective", "outside", "thesis", "none"]).optional();
+
 // One schema per table. The same schemas check every backup before it is restored.
 export const schemas = {
   tasks: z.object({ id, title: text, date, done: z.boolean(), paperId: z.string() }),
@@ -36,7 +39,7 @@ export const schemas = {
   slots: z.object({ id, title: text, day: z.number().int().min(0).max(6), start: time, end: time, place: text, kind: z.enum(["class", "consultation"]) }),
   courses: z.object({
     id, code: text, name: text, credits: z.number().min(0).max(30), grade: z.enum(GRADES.map((g) => g[0]) as [string, ...string[]]),
-    finished: z.boolean(), semester: text,
+    finished: z.boolean(), semester: text, counts,
     items: z.array(z.object({ name: text, outOf: z.number().min(0).max(100), got: z.number().min(0).max(100).nullable() })).max(40),
   }),
   bills: z.object({ id, name: text, credits: z.number().min(0).max(60), perCredit: money, waiver: pct, semesterFee: money, other: money, order: z.number() }),
@@ -49,6 +52,10 @@ export const schemas = {
   }),
   // What was finished and when, for the group report and the semester review.
   history: z.object({ id, date, kind: z.enum(["task", "stage"]), owner: id, who: text, title: text, from: z.number().int().min(0).max(9).optional(), to: z.number().int().min(0).max(9).optional() }),
+  // The degree, the courses still to come, and papers to read.
+  degree: z.object({ id: z.literal("main"), program: z.enum(["ds", "cyber", "cse", "meng", "other"]), name: text, total: z.number().min(0).max(300), goal: z.number().min(0).max(4) }),
+  plans: z.object({ id, code: text, name: text, credits: z.number().min(0).max(30), semester: text, counts }),
+  readings: z.object({ id, title: text, authors: text, year: text, url: text, /** A paper, “thesis” or nothing. */ paperId: z.string(), read: z.boolean(), readOn: optDate, note: text, added: date }),
   settings: z.object({
     id: z.literal("main"), theme: z.enum(["system", "light", "dark"]), accent: z.enum(ACCENTS),
     hidden: z.array(z.string()).max(40), lastBackup: optDate, started: date,
@@ -62,15 +69,15 @@ export type Data = { [T in Table]: Row<T>[] };
 export type Settings = Row<"settings">;
 export const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Data;
 
-/** Tables added after version 1.0. Older backups do not have them. */
-export const NEWER: Table[] = ["options", "history"];
-const shape = Object.fromEntries(TABLES.map((t) => { const rows = z.array(schemas[t]).max(20000); return [t, NEWER.includes(t) ? rows.default([]) : rows]; })) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
+/** Tables added after version 1.0, with the version of the storage that brought them. Older backups do not have them. */
+export const SINCE: Partial<Record<Table, number>> = { options: 2, history: 2, degree: 3, plans: 3, readings: 3 };
+const shape = Object.fromEntries(TABLES.map((t) => { const rows = z.array(schemas[t]).max(20000); return [t, SINCE[t] ? rows.default([]) : rows]; })) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
 export const Backup = z.object({ app: z.literal("UpGrade"), version: z.literal(1), savedAt: z.string(), data: z.object(shape) });
 
 export const SECTIONS: [string, string][] = [
-  ["papers", "Papers and projects"], ["groups", "Research groups"], ["thesis", "Thesis"],
+  ["papers", "Papers and projects"], ["groups", "Research groups"], ["thesis", "Thesis"], ["reading", "Reading list"],
   ["week", "Weekly routine"], ["assignments", "Assignments"], ["exams", "My exams"], ["duties", "Exam duties"],
-  ["grades", "Marks and CGPA"], ["tuition", "Tuition"], ["calendar", "Academic calendar"], ["planner", "Semester planner"], ["review", "Semester review"],
+  ["grades", "Marks and CGPA"], ["tuition", "Tuition"], ["calendar", "Academic calendar"], ["degree", "Degree plan"], ["planner", "Semester planner"], ["review", "Semester review"],
 ];
 export const newSettings = (today: string, hidden: string[] = []): Settings => ({
   id: "main", theme: "system", accent: "blue", hidden, lastBackup: "", started: today, reminders: true, dayBefore: "09:00",

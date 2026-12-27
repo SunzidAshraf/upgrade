@@ -22,12 +22,13 @@ const show = async (page: Page, route: string) => { await page.evaluate((r) => {
 const add = async (page: Page, what: string) => { await page.locator("nav .add").click(); await page.locator(".pick button", { hasText: what }).click(); };
 const dialog = (page: Page) => page.getByRole("dialog");
 const save = async (page: Page) => { await dialog(page).getByRole("button", { name: "Save", exact: true }).click(); await expect(dialog(page)).toBeHidden(); };
-const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups", "group-g1", "group-g2", "thesis", "week", "assignments", "exams", "grades", "more", "tuition", "calendar", "planner", "review", "sections", "look", "reminders", "backup", "install", "paper-gone"];
+const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups", "group-g1", "group-g2", "thesis", "reading", "reading-p1", "degree", "search", "week", "assignments", "exams", "grades", "more", "tuition", "calendar", "planner", "review", "sections", "look", "reminders", "backup", "install", "paper-gone"];
 
 // Small iPhone, Android, iPhone, sideways iPhone, unfolded phone, iPad mini, iPad, sideways iPad, laptop
 for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841], [744, 1133], [820, 1180], [1180, 820], [1440, 900]])
   for (const colorScheme of ["light", "dark"] as const)
     test(`every screen fits at ${w}x${h} in ${colorScheme}`, async ({ browser }) => {
+      test.slow(); // It opens every screen and most panels.
       const page = await (await browser.newContext({ viewport: { width: w, height: h }, colorScheme, reducedMotion: "reduce", baseURL: "http://localhost:4180" })).newPage();
       const bad: string[] = [];
       page.on("pageerror", (e) => bad.push(String(e)));
@@ -79,6 +80,16 @@ for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841]
       await panel("thesis", press("Table for thesis"), "Copy table");
       await panel("thesis", press("Compare two"), "Close");
       await panel("exams", async () => { await page.getByRole("heading", { name: "CSE754 Midterm" }).click(); await dialog(page).getByRole("button", { name: /Plan the work/ }).click(); }, "Add 3 tasks");
+      await panel("degree", press("Add courses to the plan"), "Add");
+      await panel("degree", press("Edit"), "Save");
+      await panel("degree", async () => { await page.getByRole("heading", { name: "CSE752" }).click(); }, "Save");
+      await panel("reading", press("Add paper to read"), "Save");
+      await panel("reading", press("Add from BibTeX"), "Add");
+      await panel("reading", press("Make a table"), "Copy table");
+      // The search page with results in it.
+      await show(page, "search"); await page.getByRole("searchbox").fill("e");
+      await expect(page.locator(".found .row").first()).toBeVisible();
+      if (await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) bad.push("search results are wider than the screen");
       await show(page, "week");
       await page.locator("#routine").setInputFiles(routinePdf());
       await dialog(page).getByRole("checkbox").first().click();
@@ -210,13 +221,13 @@ test("marks, CGPA and tuition", async ({ page }) => {
 test("hidden sections disappear everywhere and come back", async ({ page }) => {
   await personal(page, "Undergraduate");
   await show(page, "research");
-  await expect(page.locator(".seg button")).toHaveText(["Papers", "Thesis"]);
+  await expect(page.locator(".seg button")).toHaveText(["Papers", "Thesis", "Reading"]);
   await show(page, "sections");
   await expect(page.getByRole("switch", { name: "Assignments" })).toBeVisible();
   // Two taps at the same moment: neither may be lost.
   await page.evaluate(() => { for (const n of ["Research groups", "Assignments"]) [...document.querySelectorAll<HTMLElement>("[role=switch]")].find((e) => e.innerText === n)!.click(); });
   await show(page, "research");
-  await expect(page.locator(".seg button")).toHaveText(["Papers", "Groups", "Thesis"]);
+  await expect(page.locator(".seg button")).toHaveText(["Papers", "Groups", "Thesis", "Reading"]);
   await page.locator("nav .add").click();
   await expect(page.locator(".pick button")).toHaveText(["Task", "Meeting", "Exam"]);
 });
@@ -454,4 +465,101 @@ test("a theme colour changes the logo, the buttons and the tab icon, and is reme
   await page.reload();
   await expect(add).toHaveCSS("background-color", "rgb(42, 111, 65)");
   expect(await css(cap, "fill")).toBe(after[0]);
+});
+test("degree plan: choose, plan, warn, start a semester, undo", async ({ page }) => {
+  await personal(page);
+  await show(page, "more"); await page.getByRole("button", { name: /Degree plan/ }).click();
+  await page.getByRole("button", { name: "Choose your degree" }).click();
+  await expect(dialog(page).getByRole("combobox", { name: /^Degree/ })).toHaveValue("ds");
+  await save(page);
+  await expect(page.locator("main")).toContainText("0 of 36 credits");
+  await expect(page.locator("main")).toContainText("You need an A in everything");
+  const pick = async (semester: string, codes: string[]) => {
+    await page.getByRole("button", { name: /^(Plan courses|Add courses to the plan)$/ }).first().click();
+    await dialog(page).getByLabel("Semester").selectOption(semester);
+    for (const c of codes) { await dialog(page).getByLabel("Find a course").fill(c); await dialog(page).getByRole("checkbox").first().click(); }
+    await dialog(page).getByRole("button", { name: `Add ${codes.length}` }).click(); await expect(dialog(page)).toBeHidden();
+  };
+  await pick("Summer 2027", ["791", "deep neural", "CSE 731"]);
+  await pick("Summer 2027", ["thesis"]);
+  const rule = (name: string) => page.locator(".row", { hasText: name });
+  await expect(rule("CSE791 before the thesis")).toContainText("Finish CSE791 in a semester before CSE700");
+  // Half of the thesis, one semester later.
+  await page.getByRole("heading", { name: "CSE700" }).click();
+  await dialog(page).getByLabel("Credits").fill("6"); await dialog(page).getByLabel("Semester").selectOption("Fall 2027"); await save(page);
+  await expect(rule("CSE791 before the thesis")).toContainText("Summer 2027, then Fall 2027");
+  // The other half can still be added, with the credits that are left.
+  await pick("Spring 2028", ["CSE700"]);
+  await expect(page.locator(".keys")).toContainText("21 planned");
+  await pick("Fall 2027", ["721", "BUS528"]);
+  await expect(rule("At most 2 electives")).toContainText("You have 3, so 1 will not count");
+  await page.getByRole("button", { name: "Start this semester" }).click();
+  await expect(page.locator(".keys")).toContainText("9 now");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".keys")).toContainText("0 now");
+  // A finished course moves out of the plan.
+  await page.getByRole("button", { name: "Add a course you have finished" }).click();
+  await dialog(page).getByLabel("Code").fill("cse791"); await dialog(page).getByLabel("Grade").selectOption("B"); await save(page);
+  await expect(page.locator("main")).toContainText("3 of 36 credits");
+  await expect(page.locator("main")).toContainText("4.00 is out of reach now");
+  await expect(rule("CSE791 before the thesis")).toContainText("CSE791 is finished");
+  await page.reload(); await expect(page.locator("main")).toContainText("3 of 36 credits");
+  await show(page, "grades"); await expect(page.getByRole("button", { name: /Degree plan/ })).toContainText("3 of 36 credits finished");
+  await show(page, "degree"); await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog(page).getByRole("combobox", { name: /^Degree/ }).selectOption("other"); await dialog(page).getByLabel("What is it called?").fill("B.Sc. in CSE"); await dialog(page).getByLabel("Credits to finish it").fill("136"); await save(page);
+  await expect(page.locator("main")).toContainText("3 of 136 credits"); await expect(page.getByRole("heading", { name: "Rules" })).toHaveCount(0);
+});
+test("search finds things, opens them and comes back", async ({ page }) => {
+  await demo(page);
+  await show(page, "week");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.type("label");
+  await expect(page.locator(".found h2")).toHaveText(["Reading list", "Research groups", "Meeting notes"]);
+  await expect(page.locator(".found mark").first()).toHaveText("label");
+  await page.locator(".found .row", { hasText: "Fix the image labels" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Group 2");
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("label");
+  await page.locator(".found .row", { hasText: "Baseline training" }).click();
+  await expect(dialog(page).locator("textarea")).toHaveValue(/Reviewed the labels/);
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("searchbox").fill("cse 711"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("CSE711");
+  await show(page, "today"); await page.keyboard.press("/");
+  await page.getByRole("searchbox").fill("zzzz"); await expect(page.locator("main")).toContainText("Nothing found");
+  await page.getByRole("button", { name: "Clear" }).click(); await expect(page.getByRole("searchbox")).toHaveValue("");
+  await page.getByRole("button", { name: "Back" }).click(); await expect(page.getByRole("heading", { name: "Monday, 8 February" })).toBeVisible();
+  // Hidden sections stay out of the results.
+  await show(page, "sections"); await page.getByRole("switch", { name: "Reading list" }).click();
+  await show(page, "search"); await page.getByRole("searchbox").fill("label");
+  await expect(page.locator(".found h2")).toHaveText(["Research groups", "Meeting notes"]);
+});
+test("reading list: add, paste BibTeX, mark as read, make a table", async ({ page }) => {
+  await demo(page);
+  await show(page, "paper-p1");
+  await page.locator(".row", { hasText: "2 papers to read" }).click();
+  await expect(page.getByLabel("Show papers for")).toHaveValue("p1");
+  await page.getByRole("button", { name: "Add paper to read" }).click();
+  await dialog(page).getByLabel("Title").fill("A new idea"); await dialog(page).getByLabel("Web address").fill("ftp://x"); await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("https://");
+  await dialog(page).getByLabel("Web address").fill("https://example.org/idea"); await save(page);
+  await expect(page.getByRole("link", { name: "Open A new idea" })).toHaveAttribute("href", "https://example.org/idea");
+  await page.getByRole("button", { name: "Add from BibTeX" }).click();
+  await dialog(page).getByLabel("Paste it here").fill("nothing here"); await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("No paper found");
+  await dialog(page).getByLabel("Paste it here").fill("@article{a, title={A New Idea}, year=2020}\n@article{b, title={Night {D}riving}, author={Example, Ada and Sample, Ben}, year={2021}}");
+  await expect(dialog(page)).toContainText("1 already in your list"); await dialog(page).getByRole("button", { name: "Add 1" }).click();
+  await expect(page.locator(".row", { hasText: "Night Driving" })).toContainText("Example and Sample, 2021");
+  await page.getByRole("checkbox", { name: "Night Driving" }).click();
+  await page.locator(".row", { hasText: "Night Driving" }).getByText("Write what it found").click();
+  await dialog(page).getByLabel("What did it find?").fill("Lamps help"); await save(page);
+  await page.getByRole("button", { name: "Make a table" }).click();
+  await expect(page.locator("#tex")).toContainText("Example and Sample, 2021 & Night Driving & Lamps help");
+  await expect(page.locator("#tex")).not.toContainText("few labels");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  // Deleting the project keeps what was read for it.
+  await show(page, "paper-p1"); await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog(page).getByRole("button", { name: /Delete/ }).click(); await expect(dialog(page)).toBeHidden();
+  await show(page, "reading"); await expect(page.locator(".row", { hasText: "Night Driving" })).toContainText("Lamps help");
 });

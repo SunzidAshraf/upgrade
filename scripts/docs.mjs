@@ -13,6 +13,7 @@ const shot = async (engine, file, route, width, height, opt = {}) => {
   await p.evaluate((r) => { location.hash = r; }, route);
   await p.waitForTimeout(400);
   if (opt.tap) await p.locator("main h2", { hasText: opt.tap }).first().click();
+  if (opt.type) await p.getByRole("searchbox").fill(opt.type);
   if (opt.show) await p.locator(opt.show).evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 24));
   if (opt.pdf) { await p.locator("#routine").setInputFiles(routinePdf(14)); for (const n of [1, 7]) await p.getByRole("dialog").getByRole("checkbox").nth(n).click(); await p.getByRole("dialog").evaluate((d) => { d.scrollTop = 0; }); }
   await p.mouse.move(0, 0);
@@ -30,4 +31,7 @@ await Promise.all([
   shot(webkit, "phone-routine", "week", 390, 800, { pdf: true }),
   shot(webkit, "phone-scores", "thesis", 390, 800, { show: ".sec:has(.plot)" }),
   shot(webkit, "phone-planner", "planner", 390, 800, { show: ".sec:has(#want)" }),
+  shot(webkit, "phone-degree", "degree", 390, 800),
+  shot(webkit, "phone-search", "search", 390, 800, { type: "label" }),
+  shot(webkit, "phone-reading", "reading", 390, 800, { dark: true }),
 ]);

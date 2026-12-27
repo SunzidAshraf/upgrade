@@ -13,6 +13,8 @@ const PATHS = {
   eye: "M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", save: "M12 4v11M7.5 11l4.5 4.5 4.500-4.500M4 20h16",
   paint: "M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2-.8-1.600.3-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11h0M11 7.500h0M15.500 8.500h0",
   phone: "M7 3h10v18H7zM11 18h2",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.200 16.200L20.500 20.500", close: "M6.500 6.500l11 11M17.500 6.500l-11 11", out: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  degree: "M12 4.500L1.500 9.500l10.500 5 10.500-5zM6 12v4.500c3.500 2.600 8.500 2.600 12 0V12M22.500 9.500v6",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", logo: "M1.4 12.3C1.4 19.8 10.8 20.8 16.6 16.1C19.7 13.6 21.0 9.9 21.1 4.1M19.0 6.7L21.1 3.6L23.0 6.8",
 };
 export type IconName = keyof typeof PATHS;
@@ -31,10 +33,15 @@ export const Ctx = createContext<App>(null!);
 export const useApp = () => useContext(Ctx);
 export const go = (route: string) => { location.hash = route; };
 
+/** Where the back arrow of the search page leads. */
+let from = "today";
+export const searchFrom = () => from;
+export const openSearch = () => { const r = location.hash.slice(1) || "today"; if (r !== "search") from = r; go("search"); };
+
 export const Head = ({ title, sub, back, right }: { title: string; sub?: string; back?: string; right?: ReactNode }) => (
   <header className={`top ${back ? "d" : ""}`}>
     {back && <button className="back" onClick={() => go(back)} aria-label="Back"><Icon n="back" /></button>}
-    <div><h1>{title}</h1>{sub && <p className="m">{sub}</p>}</div>{right}
+    <div><h1>{title}</h1>{sub && <p className="m">{sub}</p>}</div>{right}{!back && <button className="back find" onClick={openSearch} aria-label="Search"><Icon n="search" /></button>}
   </header>
 );
 export const Tabs = ({ items, current }: { items: [string, string][]; current: string }) =>

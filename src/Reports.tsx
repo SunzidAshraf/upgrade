@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { addDays, dayLabel } from "./dates";
 import { saveFile } from "./device";
 import type { Row } from "./model";
@@ -31,10 +31,10 @@ export function Review() {
 }
 
 const useRuns = () => { const { d } = useApp(); return d.experiments.slice().sort((a, b) => a.date.localeCompare(b.date)); };
-/** The experiment log as a table to paste into the thesis. */
-export function RunTable() {
-  const { close, toast } = useApp(), runs = useRuns(), [kind, setKind] = useState("latex"), [measure, setMeasure] = useState(() => guessMeasure(runs.slice().reverse())), [best, setBest] = useState("high");
-  const low = best === "low", word = wordTable(runs, measure || "Score", low), latex = latexTable(runs, measure || "Score", low);
+type Copy = { latex: string; word: { html: string; text: string } };
+/** A table to paste into LaTeX or Word. `children` are extra choices above it. */
+export function TableSheet({ title, table, note, children }: { title: string; table: Copy; note: string; children?: ReactNode }) {
+  const { close, toast } = useApp(), [kind, setKind] = useState("latex"), { latex, word } = table;
   const copy = async () => {
     try {
       if (kind === "word" && typeof ClipboardItem !== "undefined") {
@@ -44,11 +44,17 @@ export function RunTable() {
       close(); toast("Table copied");
     } catch { toast("Copying isn’t allowed here. Press and hold the text instead."); }
   };
-  return <div className="stack" style={{ gap: 14 }}><Title>Table for your thesis</Title>
-    <div className="two"><label className="f" htmlFor="kind">For<select id="kind" value={kind} onChange={(e) => setKind(e.target.value)}><option value="latex">LaTeX</option><option value="word">Word or Docs</option></select></label><label className="f" htmlFor="best">Best score is the<select id="best" value={best} onChange={(e) => setBest(e.target.value)}><option value="high">Highest</option><option value="low">Lowest</option></select></label></div>
-    <label className="f" htmlFor="measure">What the score measures<input id="measure" autoComplete="off" maxLength={60} value={measure} onChange={(e) => setMeasure(e.target.value)} /></label>
+  return <div className="stack" style={{ gap: 14 }}><Title>{title}</Title>
+    <div className={children ? "two" : ""}><label className="f" htmlFor="kind">For<select id="kind" value={kind} onChange={(e) => setKind(e.target.value)}><option value="latex">LaTeX</option><option value="word">Word or Docs</option></select></label>{children}</div>
     {kind === "latex" ? <pre id="tex">{latex}</pre> : <div className="sheet" dangerouslySetInnerHTML={{ __html: word.html }} />}
-    <p className="m">{runs.length} runs, oldest first. The best one is in bold.</p><div className="two acts2"><button className="btn q" onClick={close}>Close</button><button className="btn" onClick={copy}>Copy table</button></div></div>;
+    <p className="m">{note}</p><div className="two acts2"><button className="btn q" onClick={close}>Close</button><button className="btn" onClick={copy}>Copy table</button></div></div>;
+}
+/** The experiment log as a table to paste into the thesis. */
+export function RunTable() {
+  const runs = useRuns(), [measure, setMeasure] = useState(() => guessMeasure(runs.slice().reverse())), [best, setBest] = useState("high"), low = best === "low";
+  return <TableSheet title="Table for your thesis" table={{ latex: latexTable(runs, measure || "Score", low), word: wordTable(runs, measure || "Score", low) }} note={`${runs.length} runs, oldest first. The best one is in bold.`}>
+    <label className="f" htmlFor="best">Best score is the<select id="best" value={best} onChange={(e) => setBest(e.target.value)}><option value="high">Highest</option><option value="low">Lowest</option></select></label>
+    <label className="f" htmlFor="measure" style={{ gridColumn: "1 / -1" }}>What the score measures<input id="measure" autoComplete="off" maxLength={60} value={measure} onChange={(e) => setMeasure(e.target.value)} /></label></TableSheet>;
 }
 /** What changed between two runs, and what it did to the score. */
 export function CompareRuns() {

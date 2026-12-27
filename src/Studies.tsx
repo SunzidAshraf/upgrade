@@ -1,5 +1,6 @@
 import { clock, DAYS, parse } from "./dates";
 import { cgpa, marks, points, round1 } from "./logic";
+import { tally } from "./credits";
 import { GRADES, type Row } from "./model";
 import { CourseForm, EventForm, MarkForm, SlotForm } from "./forms";
 import { EventList } from "./Today";
@@ -26,11 +27,12 @@ export function Exams() {
     {shown("duties") && <Section title="Exam duties" right={<Link onClick={() => open(<EventForm kind="duty" />)}>Add</Link>}><EventList kind="duty" none="No duties coming up." /></Section>}</div></>;
 }
 export function Grades() {
-  const { d, open, act } = useApp(), current = d.courses.filter((c) => !c.finished), past = d.courses.filter((c) => c.finished), all = cgpa(d.courses), so = cgpa(past), semesters = [...new Set(past.map((c) => c.semester))];
+  const { d, open, act, shown } = useApp(), t = shown("degree") && d.degree[0] ? tally(d, d.degree[0]) : null, current = d.courses.filter((c) => !c.finished), past = d.courses.filter((c) => c.finished), all = cgpa(d.courses), so = cgpa(past), semesters = [...new Set(past.map((c) => c.semester))];
   return <><Head title="Studies" /><Tabs items={useStudyTabs()} current="grades" /><div className="col split"><div className="col">
     <Section title="Taking now" right={<Link onClick={() => open(<CourseForm />)}>Add course</Link>}>{current.length ? <div className="stack">{current.map((c) => { const m = marks(c); return <button className="card" key={c.id} onClick={() => go(`course-${c.id}`)}><div className="h"><h2>{c.code}</h2><Icon n="go" /></div>{c.name && <p className="m">{c.name}</p>}<MarkBar got={m.got} lost={m.lost} /><p style={{ fontWeight: 600 }}>{m.message}</p></button>; })}</div> : <Empty>Add this semester’s courses to track marks and see what you need for an A.</Empty>}</Section></div>
     <div className="col">{all !== null && <Section title={current.length ? "What if" : "CGPA"}><div className="card"><p className="m">{current.length ? "CGPA with these grades" : "From your finished courses"}</p><p className="big">{all.toFixed(2)}</p>{so !== null && current.length > 0 && <p className="m">{so.toFixed(2)} so far</p>}
       {current.map((c) => <label className="h" style={{ marginTop: 12 }} key={c.id} htmlFor={`g-${c.id}`}><span>{c.code}</span><select className="num" id={`g-${c.id}`} value={c.grade} onChange={(e) => act(`${c.code} set to ${e.target.value}`, (w) => w.patch("courses", c.id, { grade: e.target.value }))}>{GRADES.map((g) => <option key={g[0]}>{g[0]}</option>)}</select></label>)}</div></Section>}
+      {t && <List><button className="row" onClick={() => go("degree")}><span className="g"><h3>Degree plan</h3><small>{t.done} of {t.total} credits finished</small></span><Icon n="go" /></button></List>}
       {semesters.map((s) => <Section title={s} key={s} right={<span className="m">GPA {cgpa(past.filter((c) => c.semester === s))?.toFixed(2)}</span>}><List>{past.filter((c) => c.semester === s).map((c) => <button className="row" key={c.id} onClick={() => open(<CourseForm x={c} />)}><span className="g"><h3>{c.code}</h3>{c.name && <small>{c.name}</small>}</span><b>{c.grade}</b><span className="rel">{points(c.grade).toFixed(1)}</span></button>)}</List></Section>)}</div></div></>;
 }
 export function Course({ id }: { id: string }) {

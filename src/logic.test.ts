@@ -1,3 +1,6 @@
+import { cite, readBib, readingTable } from "./cite";
+import { catalogue, goalNeeds, kindOf, plain, rank, rules, semestersFrom, tally } from "./credits";
+import { around, fold, grouped, marked, search } from "./find";
 import { ACCENTS, COLOURS, logoFile, mix, shades } from "./theme";
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
@@ -8,7 +11,7 @@ import { compareRuns, docPage, docText, groupReport, guessMeasure, latexTable, s
 import { addDays, clock, countdown, dayLabel, daysBetween, parse, relative } from "./dates";
 import { backupDue, bill, cgpa, idleDays, marks, nextMeeting, reminders, summary, weeksAhead } from "./logic";
 import Dexie from "dexie";
-import { TABLES, NEWER, emptyData, newSettings, type Row } from "./model";
+import { TABLES, SINCE, emptyData, newSettings, type Row } from "./model";
 import { sample } from "./sample";
 import { Store, readBackup } from "./store";
 
@@ -284,7 +287,7 @@ describe("reports", () => {
 test("data from version 1.2 opens, and its backups still restore", async () => {
   const old = new Dexie("upgrade-personal"), full = sample(T);
   await Dexie.delete("upgrade-personal");
-  old.version(1).stores({ ...Object.fromEntries(TABLES.filter((t) => !NEWER.includes(t)).map((t) => [t, "id"])), recovery: "id" });
+  old.version(1).stores({ ...Object.fromEntries(TABLES.filter((t) => !SINCE[t]).map((t) => [t, "id"])), recovery: "id" });
   await old.table("tasks").bulkPut(full.tasks); await old.table("settings").bulkPut(full.settings); old.close();
   const s = new Store("personal");
   await s.start();
@@ -310,4 +313,111 @@ describe("theme colours", () => {
     for (const s of all) expect(s).not.toMatch(/var\(|undefined|NaN/);
     expect(shades("#2457c5")["--lg-mid"]).toBe("#2457c5");
   });
+});
+
+describe("degree plan", () => {
+  const deg = (program: Row<"degree">["program"] = "ds", goal = 4, total = 36): Row<"degree"> => ({ id: "main", program, name: "", total, goal });
+  let n = 0;
+  const c = (code: string, grade = "", x: Partial<Row<"courses">> = {}): Row<"courses"> => ({ id: `c${n++}`, code, name: "", credits: 3, grade: grade || "A", finished: !!grade, semester: "Spring 2027", items: [], ...x });
+  const p = (code: string, semester: string, credits = 3): Row<"plans"> => ({ id: `p${n++}`, code, name: "", credits, semester });
+  const data = (courses: Row<"courses">[], plans: Row<"plans">[] = []) => ({ ...emptyData(), courses, plans });
+  test("knows what each BRACU course counts as", () => {
+    const k = (code: string, prog: Row<"degree">["program"] = "ds") => kindOf(deg(prog), code);
+    expect(["CSE791", "cse 711", "CSE731", "BUS528", "CSE721", "CSE700B", "CSE111", "CSE798"].map((x) => k(x))).toEqual(["core", "elective", "outside", "outside", "outside", "thesis", "none", "none"]);
+    expect([k("CSE721", "cyber"), k("CSE711", "cyber"), k("CSE711", "cse"), k("BUS528", "cse")]).toEqual(["elective", "outside", "elective", "outside"]);
+    expect([k("CSE798", "meng"), k("CSE791", "meng"), k("CSE700", "meng"), k("ABC1", "other")]).toEqual(["thesis", "elective", "none", "elective"]);
+    expect(kindOf(deg(), "CSE731", "elective")).toBe("elective");
+    for (const prog of ["ds", "cyber", "cse", "meng"] as const) { const l = catalogue(deg(prog)); expect(new Set(l.map((x) => x.code)).size).toBe(l.length); expect(tally(emptyData(), deg(prog)).total).toBe(36); }
+  });
+  test("counts credits, and leaves out failed, repeated and extra courses", () => {
+    const t = tally(data([c("CSE791", "A"), c("CSE711", "F"), c("CSE711"), c("CSE731", "A"), c("CSE708", "A")], [p("CSE721", "Fall 2027"), p("CSE711", "Fall 2027"), p("CSE700A", "Fall 2027", 6), p("CSE700B", "Spring 2028", 6)]), deg());
+    expect([t.done, t.now, t.plan, t.left, t.outside]).toEqual([9, 3, 12, 12, 3]);
+    expect(t.items.filter((i) => !i.counted).map((i) => [i.code, i.state])).toEqual([["CSE711", "done"], ["CSE711", "plan"], ["CSE721", "plan"]]);
+    const many = tally(data(["710", "711", "713", "716", "717", "741", "751", "752"].map((x) => c(`CSE${x}`, "A"))), deg());
+    expect([many.done, many.left]).toEqual([21, 15]);
+    expect([tally(data([c("X1", "A"), c("X2", "", { credits: 4 })]), deg("other", 3, 120)).left, tally(emptyData(), deg("other", 3, 0)).total]).toEqual([113, 0]);
+  });
+  test("says what a goal needs", () => {
+    const need = (courses: Row<"courses">[], goal: number) => goalNeeds(data(courses), deg("ds", goal)).head;
+    expect(need([], 4)).toBe("You need an A in everything");
+    expect(need([c("CSE791", "A")], 4)).toBe("You need an A in everything");
+    const b = goalNeeds(data([c("CSE791", "B")]), deg());
+    expect([b.head, b.text]).toEqual(["4.00 is out of reach now", "With an A in everything left, you finish on 3.91."]);
+    const x = goalNeeds(data([c("CSE791", "B")]), deg("ds", 3.7)); // (3.7 * 36 - 9) / 33 = 3.7636, and the first grade at or above it is A
+    expect([x.head, x.text]).toEqual(["A in everything left is enough", "You need 3.77 on average over the 33 credits still to finish."]);
+    expect(need([], 3.3)).toBe("B+ in everything left is enough");
+    const all = ["710", "711", "713", "716", "717", "741", "751"].map((k) => c(`CSE${k}`, "A"));
+    expect(need([c("CSE791", "A"), ...all, c("CSE700", "A", { credits: 12 })], 4)).toBe("You reached your goal");
+    expect(need([c("CSE791", "B"), ...all, c("CSE700", "A", { credits: 12 })], 4)).toBe("You finished on 3.91");
+    expect(goalNeeds(emptyData(), deg("other", 4, 0)).head).toBe("Add the credits of your degree first");
+  });
+  test("checks BRACU's rules", () => {
+    const of = (courses: Row<"courses">[], plans: Row<"plans">[] = []) => rules(data(courses, plans), deg()).map((r) => r.state).join(" ");
+    expect(of([])).toBe("ok todo todo");
+    expect(of([c("CSE791")], [p("CSE700", "Fall 2027", 12)])).toBe("ok ok todo");
+    expect(of([], [p("CSE791", "Fall 2027"), p("CSE700B", "Fall 2027", 6)])).toBe("ok warn todo");
+    expect(of([], [p("CSE791", "Fall 2027"), p("CSE700A", "Fall 2027", 6), p("CSE700B", "Spring 2028", 6)])).toBe("ok ok todo");
+    expect(of([], [p("CSE700", "Fall 2027", 12)])).toBe("ok warn todo");
+    expect(of([c("CSE791", "F"), c("CSE731", "C"), c("CSE708"), c("CSE721")])).toBe("warn todo warn warn");
+    expect(of([c("CSE791", "A"), c("CSE711", "B")], [p("CSE700", "Summer 2027", 12)])).toBe("ok ok ok");
+    expect(rules(emptyData(), deg("other"))).toEqual([]);
+  });
+  test("puts semesters in order", () => {
+    expect([semestersFrom("2026-12-27", 3), semestersFrom("2027-05-01", 2), semestersFrom("2027-04-30", 1)]).toEqual([["Fall 2026", "Spring 2027", "Summer 2027"], ["Summer 2027", "Fall 2027"], ["Spring 2027"]]);
+    expect(rank("Fall 2026")! < rank("spring, 2027")! && rank("Spring 2027")! < rank("Summer 2027")!).toBe(true);
+    expect([rank("This semester"), plain("cse-711 ")]).toEqual([null, "CSE711"]);
+  });
+});
+
+describe("reading list", () => {
+  test("shortens authors", () => {
+    expect([["Kaiming He, Xiangyu Zhang, Shaoqing Ren", "2016"], ["Ada Example, Ben Sample", "2024"], ["Ada Example", ""], ["", "2020"], ["Vaswani et al.", "2017"], ["Ada Example and Ben Sample", "2024"]].map(([authors, year]) => cite({ authors, year }))).toEqual(["He et al., 2016", "Example and Sample, 2024", "Example", "2020", "Vaswani et al., 2017", "Example and Sample, 2024"]);
+  });
+  test("reads BibTeX the way Google Scholar and Zotero write it", () => {
+    const l = readBib(`@inproceedings{he2016deep,\n  title={Deep {R}esidual learning \\& more},\n  author={He, Kaiming and Zhang, Xiangyu and others},\n  year={2016}\n}\n\n@comment{x, title={No}}\n@article{a,title = "Quoted {\\"o}ne, two", author="M{\\"u}ller, J{\\'e}r\\^{o}me and Erd\\H{o}s, Paul", date = {2021-05-02}, doi = {https://doi.org/10.1/ab_c}, month=jan,}\n@misc{b, title={With a link}, year=2020, url={https://example.org/a\\_b}}\n@misc{c, title={Bad link}, url={javascript:alert(1)}}\n@misc{d, author={Nobody}}`);
+    expect(l).toEqual([
+      { title: "Deep Residual learning & more", authors: "Kaiming He et al.", year: "2016", url: "" }, { title: "Quoted öne, two", authors: "Jérôme Müller, Paul Erdős", year: "2021", url: "https://doi.org/10.1/ab_c" },
+      { title: "With a link", authors: "", year: "2020", url: "https://example.org/a_b" }, { title: "Bad link", authors: "", year: "", url: "" },
+    ]);
+    expect([readBib("hello"), readBib("@article{x, title={never closed"), readBib("@")].map((x) => x.length)).toEqual([0, 1, 0]);
+    const t = Date.now(); readBib("@a{b,".repeat(20000)); readBib(`@a{b,title=${"{".repeat(200000)}`); expect(Date.now() - t).toBeLessThan(2000);
+  });
+  test("makes a table that LaTeX and Word accept", () => {
+    const t = readingTable([{ id: "1", title: "50% <b>", authors: "Ada Example", year: "2024", url: "", paperId: "", read: true, readOn: T, note: "Up\nand_down", added: T }]);
+    expect(t.latex).toContain("Example, 2024 & 50\\% <b> & Up, and\\_down \\\\");
+    expect(t.word.html).toContain("50% &lt;b&gt;"); expect(t.word.text.split("\n")).toHaveLength(2);
+  });
+});
+
+describe("search", () => {
+  const d = sample(T), titles = (q: string, hidden: string[] = []) => search(d, q, T, hidden).map((h) => h.title);
+  test("finds every kind of entry by any word", () => {
+    expect(titles("LABEL")).toContain("Fix the image labels");
+    expect(titles("image fix")).toContain("Fix the image labels");
+    expect([titles("cse 711")[0], titles("cse711")[0]]).toEqual(["CSE711 Advanced Machine Learning", "CSE711 Advanced Machine Learning"]);
+    expect([titles(""), titles("   "), titles("zzzz")]).toEqual([[], [], []]);
+    const seen = new Set(["a", "e", "i", "o", "s", "2"].flatMap((q) => search(d, q, T, []).map((h) => h.table)));
+    for (const t of TABLES) if (!["degree", "settings", "payments", "bills", "semesters", "history", "options"].includes(t) && d[t].length) expect(seen).toContain(t);
+  });
+  test("shows nothing from hidden sections", () => {
+    const all = ["papers", "groups", "thesis", "reading", "week", "assignments", "exams", "duties", "grades", "tuition", "calendar", "degree", "planner", "review"];
+    expect(new Set(["a", "e", "i", "o", "s"].flatMap((q) => search(d, q, T, all).map((h) => h.table)))).toEqual(new Set(["tasks"]));
+    expect(search(d, "label", T, ["groups"]).map((h) => h.group)).toEqual(["Reading list"]);
+  });
+  test("ignores accents, keeps Bangla, and shows the part that matched", () => {
+    expect([fold("Müller"), fold("কাজ")]).toEqual(["muller", "কাজ"]);
+    expect(marked("Labels and label", ["label"])).toEqual([["Label", true], ["s and ", false], ["label", true]]);
+    const long = `${"word ".repeat(60)}needle ${"tail ".repeat(60)}`, cut = around(long, ["needle"]);
+    expect(cut).toMatch(/^….*needle.*…$/); expect(cut.length).toBeLessThan(160);
+    expect(grouped(search(d, "label", T, [])).map((g) => g.name)).toHaveLength(3);
+  });
+});
+test("data from version 1.4 opens with the new lists empty", async () => {
+  const old = new Dexie("upgrade-personal"), full = sample(T), at = (v: number) => Object.fromEntries(TABLES.filter((t) => (SINCE[t] ?? 1) === v).map((t) => [t, "id"]));
+  await Dexie.delete("upgrade-personal");
+  old.version(1).stores({ ...at(1), recovery: "id" }); old.version(2).stores(at(2));
+  await old.table("courses").bulkPut(full.courses); await old.table("settings").bulkPut(full.settings); old.close();
+  const s = new Store("personal"); await s.start();
+  const now = await s.read();
+  expect([now.courses.length, now.degree, now.plans, now.readings]).toEqual([full.courses.length, [], [], []]);
 });

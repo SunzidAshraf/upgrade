@@ -1,11 +1,14 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addDays, clock, dayLabel, DAYS, minutes } from "./dates";
+import { plain, rank } from "./credits";
 import { nextMeeting } from "./logic";
 import { GRADES, type Row } from "./model";
 import { freeTimes, studyDays } from "./plan";
 import { uid, type Writer } from "./store";
 import { go, Ic, Link, Title, useApp, type App, type IconName } from "./ui";
 
+/** For the degree plan. UpGrade knows BRACU’s courses, so choosing by hand is rarely needed. */
+export const COUNTS: [string, string][] = [["", "Decide for me"], ["core", "Required course"], ["elective", "Elective"], ["outside", "Elective from outside"], ["thesis", "Thesis or project"], ["none", "Doesn’t count"]];
 type Values = Record<string, string>;
 type Field = {
   k: string; label: string; type?: "text" | "date" | "time" | "number" | "email" | "url" | "area" | "select";
@@ -52,6 +55,8 @@ export function Form({ title, fields, note, check, save, remove, done = "Saved",
   );
 }
 const num = (s: string) => Number(s) || 0;
+/** Takes courses out of the degree plan once they are real courses. A thesis can be planned in parts, so only the earliest one goes. */
+export const unplan = async (w: Writer, codes: string[]) => { const plans = (await w.all("plans")).sort((a, b) => (rank(a.semester) ?? 1e6) - (rank(b.semester) ?? 1e6)); for (const c of new Set(codes.map(plain))) { const p = c && plans.find((x) => plain(x.code) === c); if (p) await w.del("plans", p.id); } };
 const touch = async (w: Writer, owner: string, app: App) => { await w.patch("papers", owner, { touched: app.today }); await w.patch("groups", owner, { touched: app.today }); };
 
 export const TaskForm = ({ x, paperId = "" }: { x?: Row<"tasks">; paperId?: string }) => {
@@ -141,6 +146,8 @@ export const PaperForm = ({ x }: { x?: Row<"papers"> }) => {
     save={(w, v) => w.put("papers", { ...(x ?? { id: uid(), stage: 0, code: 0, writing: 0 }), title: v.title, due: v.due, touched: today })}
     remove={x && { label: "Delete this paper, its tasks and notes", then: "papers", run: async (w) => {
       await w.del("papers", x.id);
+      // What you read stays useful, so it only loses its project.
+      for (const r of await w.all("readings")) if (r.paperId === x.id) await w.patch("readings", r.id, { paperId: "" });
       for (const t of await w.all("tasks")) if (t.paperId === x.id) await w.del("tasks", t.id);
       for (const l of await w.all("logs")) if (l.owner === x.id) await w.del("logs", l.id);
       for (const e of await w.all("events")) if (e.owner === x.id) await w.del("events", e.id);
@@ -215,15 +222,22 @@ export const SlotForm = ({ x }: { x?: Row<"slots"> }) => (
   ]} note="A reminder comes an hour before, every week." check={(v) => (minutes(v.end) > minutes(v.start) ? undefined : "The end time should be after the start time.")}
     save={(w, v) => w.put("slots", { id: x?.id ?? uid(), kind: v.kind as "class", day: num(v.day), title: v.title, start: v.start, end: v.end, place: v.place })} remove={x && { label: "Delete from the week", run: (w) => w.del("slots", x.id) }} />
 );
-export const CourseForm = ({ x }: { x?: Row<"courses"> }) => (
-  <Form title={x ? "Edit course" : "New course"} fields={[
+export const CourseForm = ({ x, finished }: { x?: Row<"courses">; finished?: boolean }) => {
+  const { d } = useApp(), rules = d.degree[0] && d.degree[0].program !== "other";
+  return <Form title={x ? "Edit course" : "New course"} fields={[
     { k: "code", label: "Code", required: true, half: true, value: x?.code }, { k: "credits", label: "Credits", type: "number", min: 0, max: 30, required: true, half: true, value: x?.credits ?? 3 }, { k: "name", label: "Course name", value: x?.name },
-    { k: "semester", label: "Semester", required: true, value: x?.semester ?? "Spring 2027" }, { k: "finished", label: "Status", type: "select", half: true, value: x?.finished ? "yes" : "no", options: [["no", "Taking it now"], ["yes", "Finished"]] },
+    { k: "semester", label: "Semester", required: true, value: x?.semester ?? "Spring 2027" }, { k: "finished", label: "Status", type: "select", half: true, value: x?.finished ?? finished ? "yes" : "no", options: [["no", "Taking it now"], ["yes", "Finished"]] },
     { k: "grade", label: "Grade", type: "select", half: true, value: x?.grade ?? "A", options: GRADES.map((g) => [g[0], `${g[0]} (${g[1].toFixed(1)})`]) },
+    ...(rules ? [{ k: "counts", label: "Counts in your degree as", type: "select" as const, value: x?.counts ?? "", options: COUNTS }] : []),
   ]} note="While you are taking it, the grade is what you expect." check={(v) => (num(v.credits) >= 0 && num(v.credits) <= 30 ? undefined : "Credits should be between 0 and 30.")}
-    save={(w, v) => w.put("courses", { id: x?.id ?? uid(), items: x?.items ?? [], code: v.code, name: v.name, credits: num(v.credits), semester: v.semester, finished: v.finished === "yes", grade: v.grade })}
-    remove={x && { label: "Delete course and its marks", then: "grades", run: (w) => w.del("courses", x.id) }} />
-);
+    save={async (w, v) => {
+      const counts = (rules ? v.counts || undefined : x?.counts) as Row<"courses">["counts"];
+      await w.put("courses", { id: x?.id ?? uid(), items: x?.items ?? [], code: v.code, name: v.name, credits: num(v.credits), semester: v.semester, finished: v.finished === "yes", grade: v.grade, ...(counts ? { counts } : {}) });
+      // A course you add is no longer only planned.
+      if (!x) await unplan(w, [v.code]);
+    }}
+    remove={x && { label: "Delete course and its marks", then: "grades", run: (w) => w.del("courses", x.id) }} />;
+};
 export const MarkForm = ({ c, i }: { c: Row<"courses">; i?: number }) => {
   const m = i === undefined ? undefined : c.items[i], others = c.items.reduce((a, y, j) => a + (j === i ? 0 : y.outOf), 0);
   return <Form title={m ? "Edit mark" : "New mark"} fields={[{ k: "name", label: "Quiz, midterm, final…", required: true, value: m?.name }, { k: "outOf", label: "Counts for", type: "number", min: 0, max: 100, required: true, half: true, value: m?.outOf }, { k: "got", label: "You got", type: "number", min: 0, max: 100, half: true, value: m?.got ?? "" }]}

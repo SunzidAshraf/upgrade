@@ -8,17 +8,20 @@ import type { Settings } from "./model";
 import { allowReminders, barStyle, installed, isApp, isAndroid, isIos, onBack, setReminders } from "./device";
 import { Store, getMode, setMode, useData, type Mode, type Writer } from "./store";
 import { AddSheet } from "./forms";
-import { Ctx, Icon, go, Empty, Head, type App, Logo } from "./ui";
+import { Ctx, openSearch, Icon, go, Empty, Head, type App, Logo } from "./ui";
 import { COLOURS, logoFile, shades, type Accent } from "./theme";
 import { Today, Upcoming } from "./Today";
 import { Group, Groups, Paper, Papers, Thesis, useResearchTabs } from "./Research";
 import { Assignments, Course, Exams, Grades, Week, useStudyTabs } from "./Studies";
 import { Planner } from "./Planner";
+import { Degree } from "./Degree";
+import { ReadingList } from "./Reading";
+import { Search } from "./Search";
 import { Review } from "./Reports";
 import { APK, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
 
-const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
-const tabOf = (r: string) => (/^(papers?|groups?|thesis|research)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : "more");
+const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
+const tabOf = (r: string) => (/^(papers?|groups?|thesis|research|reading)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : r === "search" ? "" : "more");
 const clockNow = () => { const d = new Date(); return { today: iso(d), now: d.getHours() * 60 + d.getMinutes() }; };
 
 const LAST = "upgrade-accent";
@@ -41,8 +44,9 @@ function useLook(s?: Pick<Settings, "theme" | "accent">) {
   }, [s?.theme, s?.accent]);
 }
 function Screen({ route }: { route: string }) {
-  const research = useResearchTabs(), study = useStudyTabs(), m = route.match(/^(paper|group|course)-(.+)$/);
+  const research = useResearchTabs(), study = useStudyTabs(), m = route.match(/^(paper|group|course|reading)-(.+)$/);
   const r = route === "research" ? research[0]?.[0] : route === "studies" ? study[0]?.[0] : route;
+  if (m?.[1] === "reading") return <ReadingList of={m[2]} />;
   if (m) return m[1] === "paper" ? <Paper id={m[2]} /> : m[1] === "group" ? <Group id={m[2]} /> : <Course id={m[2]} />;
   if (!r) return <><Head title={route === "research" ? "Research" : "Studies"} /><Empty>Everything here is hidden. Turn sections back on in More.</Empty></>;
   const P = PAGES[r] ?? Today;
@@ -65,6 +69,16 @@ function Journal({ store }: { store: Store }) {
     addEventListener("hashchange", h); document.addEventListener("visibilitychange", t); const i = setInterval(t, 5000);
     void onBack(() => { if (openRef.current) { setSheet(null); return true; } return false; });
     return () => { removeEventListener("hashchange", h); document.removeEventListener("visibilitychange", t); clearInterval(i); };
+  }, []);
+  // On a keyboard, / or Ctrl+K opens the search.
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest?.("input,textarea,select");
+      if (openRef.current || !((e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)))) return;
+      e.preventDefault(); openSearch();
+    };
+    addEventListener("keydown", f);
+    return () => removeEventListener("keydown", f);
   }, []);
   useEffect(() => { scrollTo(0, 0); }, [route]);
   // iPhones slide the keyboard over the page, so tell the form how much room is left.

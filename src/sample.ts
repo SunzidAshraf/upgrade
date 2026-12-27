@@ -1,4 +1,5 @@
 import { addDays, parse } from "./dates";
+import { semestersFrom } from "./credits";
 import { emptyData, newSettings, type Data } from "./model";
 
 /** Made-up data for the demo, placed around today so every screen has something to show. */
@@ -70,6 +71,14 @@ export function sample(today: string): Data {
   d.options = [
     option("CSE752", "Deep Neural Networks", "Teacher A", 6, undefined, undefined, true), option("CSE758", "Data Mining", "Teacher B", 6), option("CSE761", "Big Data Analytics", "Teacher C", 4),
     option("CSE755", "Generative Machine Learning", "Teacher D", 2), option("CSE755", "Generative Machine Learning", "Teacher E", 3), option("CSE799B", "Network Science", "Teacher F", 6, "14:00", "17:00"),
+  ];
+  const [, next, after, last3] = semestersFrom(today), plan = (code: string, name: string, semester: string, credits = 3) => ({ id: id(), code, name, credits, semester });
+  d.degree = [{ id: "main", program: "ds", name: "", total: 36, goal: 4 }];
+  d.plans = [plan("CSE752", "Deep Neural Networks", next), plan("CSE761", "Big Data Analytics", next), plan("CSE731", "HCI and Design", next), plan("CSE700", "Thesis", after, 6), plan("CSE700", "Thesis", last3, 6)];
+  const read = (title: string, authors: string, year: string, paperId: string, days: number, note = "") => ({ id: id(), title, authors, year, url: "", paperId, read: days < 0, readOn: days < 0 ? on(days) : "", note, added: on(-20) });
+  d.readings = [
+    read("Seeing in very dark scenes", "Ada Example, Ben Sample", "2024", "p1", 0), read("A small dataset of night streets", "Cem Example, Dia Sample, Eli Test", "2025", "p1", 0), read("Why people trust fluent answers", "Fay Example", "2023", "p2", 0),
+    read("Training detectors with few labels", "Gia Test, Hal Sample, Ivo Example", "2022", "thesis", -3, "Copying labels between similar images helps most when fewer than 500 are labelled."), read("Brightening images before detection", "Jo Sample, Kim Test", "2023", "p1", -11, "Brightening first adds noise. Training on dark images works better."),
   ];
   const did = (owner: string, days: number, who: string, title: string) => ({ id: id(), date: on(days), kind: "task" as const, owner, who, title });
   const last = d.groupTasks.find((t) => t.done)!;

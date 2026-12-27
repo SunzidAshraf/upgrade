@@ -1,6 +1,6 @@
 import Dexie, { type Table as DexieTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Backup, NEWER, TABLES, emptyData, newSettings, schemas, type Data, type Row, type Table } from "./model";
+import { Backup, SINCE, TABLES, emptyData, newSettings, schemas, type Data, type Row, type Table } from "./model";
 import { iso } from "./dates";
 import { sample, thesisChapters, thesisSteps } from "./sample";
 
@@ -14,8 +14,8 @@ export class Store {
   constructor(public mode: Mode) {
     this.db = new Dexie(mode === "demo" ? "upgrade-demo" : "upgrade-personal");
     const keys = (l: Table[]) => Object.fromEntries(l.map((t) => [t, "id"]));
-    this.db.version(1).stores({ ...keys(TABLES.filter((t) => !NEWER.includes(t))), recovery: "id" });
-    this.db.version(2).stores(keys(NEWER));
+    this.db.version(1).stores({ ...keys(TABLES.filter((t) => !SINCE[t])), recovery: "id" });
+    for (const v of [2, 3]) this.db.version(v).stores(keys(TABLES.filter((t) => SINCE[t] === v)));
   }
   table<T extends Table>(t: T) { return this.db.table(t) as DexieTable<Row<T>, string>; }
   async read(): Promise<Data> {
