@@ -18,13 +18,12 @@ import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.security.MessageDigest;
 
 /** Downloads a newer UpGrade.apk from this project's GitHub releases and installs it over this one. The data stays. */
 @CapacitorPlugin(name = "Updater")
 public class UpdaterPlugin extends Plugin {
 
-    private static final String FROM = "https://github.com/SunzidAshraf/upgrade/releases/download/";
+    private static final String RELEASES = "https://github.com/SunzidAshraf/upgrade/releases/", VERSION = "\\d{1,4}\\.\\d{1,2}\\.\\d{1,2}";
     private static WeakReference<UpdaterPlugin> open = new WeakReference<>(null);
     private boolean busy = false;
 
@@ -38,10 +37,51 @@ public class UpdaterPlugin extends Plugin {
         return new File(getContext().getCacheDir(), "update.apk");
     }
 
+    private static String apk(String version) {
+        return RELEASES + "download/v" + version + "/UpGrade.apk";
+    }
+
+    /**
+     * Finds the newest version from where GitHub's "latest release" link leads. GitHub's API would tell more, but it
+     * answers only 60 times an hour for everyone on the same internet connection. Gives no version if there is no app file.
+     */
+    @PluginMethod
+    public void latest(PluginCall call) {
+        new Thread(() -> {
+            try {
+                String to = leadsTo(RELEASES + "latest"), start = RELEASES + "tag/v";
+                if (to == null) throw new IOException("No release");
+                String version = to.startsWith(start) ? to.substring(start.length()) : "";
+                boolean found = version.matches(VERSION) && leadsTo(apk(version)) != null;
+                call.resolve(new JSObject().put("version", found ? version : ""));
+            } catch (Exception e) {
+                call.reject("Could not check", e);
+            }
+        }).start();
+    }
+
+    /** The address a link sends you on to, or null if there is nothing there. */
+    private static String leadsTo(String link) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(link).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setRequestMethod("HEAD");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(15000);
+        try {
+            int code = c.getResponseCode();
+            if (code == 404) return null;
+            String to = c.getHeaderField("Location");
+            if (code != 302 || to == null) throw new IOException("Answer " + code);
+            return to;
+        } finally {
+            c.disconnect();
+        }
+    }
+
     @PluginMethod
     public void download(PluginCall call) {
-        String url = call.getString("url", ""), sha256 = call.getString("sha256", "");
-        if (!url.startsWith(FROM) || !sha256.matches("[0-9a-f]{64}")) {
+        String version = call.getString("version", "");
+        if (!version.matches(VERSION)) {
             call.reject("Not an UpGrade release");
             return;
         }
@@ -54,7 +94,7 @@ public class UpdaterPlugin extends Plugin {
         }
         new Thread(() -> {
             try {
-                fetch(url, sha256);
+                fetch(apk(version));
                 call.resolve();
             } catch (Exception e) {
                 file().delete();
@@ -67,7 +107,7 @@ public class UpdaterPlugin extends Plugin {
         }).start();
     }
 
-    private void fetch(String url, String sha256) throws Exception {
+    private void fetch(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
@@ -75,12 +115,10 @@ public class UpdaterPlugin extends Plugin {
             if (c.getResponseCode() != 200) throw new IOException("Answer " + c.getResponseCode());
             long size = c.getContentLengthLong(), done = 0;
             int shown = -1;
-            MessageDigest hash = MessageDigest.getInstance("SHA-256");
             try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(file())) {
                 byte[] part = new byte[65536];
                 for (int n; (n = in.read(part)) > 0; ) {
                     out.write(part, 0, n);
-                    hash.update(part, 0, n);
                     done += n;
                     int percent = size > 0 ? (int) ((done * 100) / size) : 0;
                     if (percent != shown) {
@@ -89,15 +127,13 @@ public class UpdaterPlugin extends Plugin {
                     }
                 }
             }
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash.digest()) hex.append(String.format("%02x", b));
-            if (!hex.toString().equals(sha256)) throw new IOException("The file is damaged");
+            if (size > 0 && done != size) throw new IOException("The file is not complete");
         } finally {
             c.disconnect();
         }
     }
 
-    /** Android itself refuses the file if it was not signed with the same key as this app. */
+    /** Android itself refuses the file if it is damaged, older, or not signed with the same key as this app. */
     @PluginMethod
     public void install(PluginCall call) {
         PackageInstaller installer = getContext().getPackageManager().getPackageInstaller();

@@ -56,9 +56,9 @@ function Screen({ route }: { route: string }) {
 /** Android only: a slim bar above the page, so it never covers anything. */
 function UpdateBar() {
   const u = useSyncExternalStore(onUpdate, updateState);
-  if (!u.release) return null;
+  if (!u.version) return null;
   const busy = u.step === "loading" || u.step === "installing";
-  return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.release.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Finish" : "Try again"}</button>}</div>;
+  return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Finish" : "Try again"}</button>}</div>;
 }
 function Journal({ store }: { store: Store }) {
   const d = useData(store), s = d?.settings[0];

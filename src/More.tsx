@@ -17,8 +17,8 @@ const useSet = () => { const { act } = useApp(); return (label: string, part: Pa
 /** In the Android app only. Browsers update by themselves. */
 function Updates() {
   const { toast } = useApp(), u = useSyncExternalStore(onUpdate, updateState), [asking, setAsking] = useState(false);
-  const check = async () => { setAsking(true); const r = await checkUpdate(true); setAsking(false); toast(r === "new" ? "A new version is ready" : r === "none" ? "You have the newest version" : "UpGrade could not check. Are you online?"); };
-  return <button className="row" disabled={asking || u.step === "loading" || u.step === "installing"} onClick={() => void (u.release ? runUpdate() : check())}><Ic n="save" /><span className="g"><h3>{u.release ? updateText(u) : asking ? "Checking…" : "Check for updates"}</h3><small>{u.release ? "Your data stays. UpGrade closes when it is done, so open it again." : `You have version ${__VERSION__}`}</small></span></button>;
+  const check = async () => { setAsking(true); const r = await checkUpdate(true); setAsking(false); toast(r === "new" ? "A new version is ready" : r === "none" ? "You have the newest version" : "UpGrade could not check. Check your internet and try again"); };
+  return <button className="row" disabled={asking || u.step === "loading" || u.step === "installing"} onClick={() => void (u.version ? runUpdate() : check())}><Ic n="save" /><span className="g"><h3>{u.version ? updateText(u) : asking ? "Checking…" : "Check for updates"}</h3><small>{u.version ? "Your data stays. UpGrade closes when it is done, so open it again." : `You have version ${__VERSION__}`}</small></span></button>;
 }
 export function More() {
   const { d, s, today, shown, store } = useApp(), b = d.bills.slice().sort((x, y) => y.order - x.order)[0], t = b && bill(b, d.payments);

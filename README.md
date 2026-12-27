@@ -67,7 +67,7 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 - `src/routine.ts`: finds classes in a routine PDF by where the text sits on the page (PDF.js reads the file)
 - `src/calendar.ts`: the calendar file
 - `src/theme.ts`: the colours and the logo, also used to draw every app icon
-- `src/update.ts` and `UpdaterPlugin.java`: finds a newer Android version, checks the file's fingerprint and installs it over the old one
+- `src/update.ts` and `UpdaterPlugin.java`: finds a newer Android version and installs it over the old one. Android refuses a file that is damaged or not signed with the same key
 - `src/store.ts`: storage, undo, backup and restore
 - `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `Planner.tsx`, `Degree.tsx`, `Reading.tsx`, `Search.tsx`, `Reports.tsx`, `More.tsx`: the screens
 
