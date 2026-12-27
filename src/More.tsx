@@ -1,5 +1,5 @@
 import { ACCENTS, COLOURS } from "./theme";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dayInline, dayLabel, daysBetween } from "./dates";
 import { calendarFile, classesEnd } from "./calendar";
 import { bill, reminders } from "./logic";
@@ -7,18 +7,25 @@ import { SECTIONS, type Settings } from "./model";
 import { BillForm, DateForm, PaymentForm } from "./forms";
 import { allowReminders, canInstall, install, installed, isAndroid, isApp, isIos, remindersAllowed, saveFile, saveToPhone } from "./device";
 import { readBackup, setMode } from "./store";
+import { checkUpdate, onUpdate, runUpdate, updateState, updateText } from "./update";
 import { AddButton, Bar, Empty, Head, Ic, Icon, Link, List, Rel, Section, Tile, go, taka, useApp, type IconName, Logo } from "./ui";
 
 const Nav = ({ to, icon, children, sub }: { to: string; icon: IconName; children: string; sub?: string }) => <button className="row" onClick={() => go(to)}><Ic n={icon} /><span className="g"><h3>{children}</h3>{sub && <small>{sub}</small>}</span><Icon n="go" /></button>;
 const Switch = ({ on, label, change }: { on: boolean; label: string; change: () => void }) => <button className="row" role="switch" aria-checked={on} onClick={change}><span className="g">{label}</span><span className="sw" /></button>;
 const useSet = () => { const { act } = useApp(); return (label: string, part: Partial<Settings>) => act(label, (w) => w.patch("settings", "main", part)); };
 
+/** In the Android app only. Browsers update by themselves. */
+function Updates() {
+  const { toast } = useApp(), u = useSyncExternalStore(onUpdate, updateState), [asking, setAsking] = useState(false);
+  const check = async () => { setAsking(true); const r = await checkUpdate(true); setAsking(false); toast(r === "new" ? "A new version is ready" : r === "none" ? "You have the newest version" : "UpGrade could not check. Are you online?"); };
+  return <button className="row" disabled={asking || u.step === "loading" || u.step === "installing"} onClick={() => void (u.release ? runUpdate() : check())}><Ic n="save" /><span className="g"><h3>{u.release ? updateText(u) : asking ? "Checking…" : "Check for updates"}</h3><small>{u.release ? "Your data stays. UpGrade closes when it is done, so open it again." : `You have version ${__VERSION__}`}</small></span></button>;
+}
 export function More() {
   const { d, s, today, shown, store } = useApp(), b = d.bills.slice().sort((x, y) => y.order - x.order)[0], t = b && bill(b, d.payments);
   return <><Head title="More" /><div className="col split"><div className="col">
     {shown("tuition") && (t ? <button className="card" onClick={() => go("tuition")}><div className="h"><h2>Tuition</h2><Icon n="go" /></div><p className="big" style={{ margin: "8px 0 2px" }}>{taka(t.left)}</p><p className="m">left to pay, {b.name}</p><div style={{ marginTop: 12 }}><Bar v={t.total ? (t.paid / t.total) * 100 : 0} /></div></button> : <List><Nav to="tuition" icon="save" sub="What you owe and what you have paid">Tuition</Nav></List>)}
     {(shown("calendar") || shown("degree") || shown("planner") || shown("review")) && <List>{shown("degree") && <Nav to="degree" icon="degree" sub="Your credits, what is left, and the CGPA you want">Degree plan</Nav>}{shown("planner") && <Nav to="planner" icon="today" sub="Classes that fit together, their cost and your CGPA">Plan a semester</Nav>}{shown("review") && <Nav to="review" icon="exam" sub="What you got done, on one page">Semester review</Nav>}{shown("calendar") && <Nav to="calendar" icon="bell">Academic calendar</Nav>}</List>}</div>
-    <div className="col"><List><Nav to="sections" icon="eye">Show or hide sections</Nav><Nav to="look" icon="paint">Appearance</Nav>{!installed && <Nav to="install" icon="phone" sub="On your phone, tablet or computer">Install UpGrade</Nav>}<Nav to="reminders" icon="bell" sub={isApp ? undefined : "Or put everything in your calendar"}>Reminders</Nav><Nav to="backup" icon="save" sub={s.lastBackup ? `Last backup ${dayInline(s.lastBackup, today)}` : "No backup yet"}>Backup and restore</Nav></List>
+    <div className="col"><List><Nav to="sections" icon="eye">Show or hide sections</Nav><Nav to="look" icon="paint">Appearance</Nav>{!installed && <Nav to="install" icon="phone" sub="On your phone, tablet or computer">Install UpGrade</Nav>}<Nav to="reminders" icon="bell" sub={isApp ? undefined : "Or put everything in your calendar"}>Reminders</Nav><Nav to="backup" icon="save" sub={s.lastBackup ? `Last backup ${dayInline(s.lastBackup, today)}` : "No backup yet"}>Backup and restore</Nav>{isApp && <Updates />}</List>
       {store.mode === "demo" && <button className="btn q" onClick={leaveDemo}>Leave the demo</button>}</div></div>
     <p className="foot">UpGrade {__VERSION__}. Your data stays on this device.</p></>;
 }

@@ -1,6 +1,6 @@
 import "@fontsource-variable/figtree/index.css";
 import "./style.css";
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { iso } from "./dates";
 import { reminders } from "./logic";
@@ -18,6 +18,7 @@ import { Degree } from "./Degree";
 import { ReadingList } from "./Reading";
 import { Search } from "./Search";
 import { Review } from "./Reports";
+import { checkUpdate, onUpdate, runUpdate, updateState, updateText } from "./update";
 import { APK, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
 
 const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
@@ -51,6 +52,13 @@ function Screen({ route }: { route: string }) {
   if (!r) return <><Head title={route === "research" ? "Research" : "Studies"} /><Empty>Everything here is hidden. Turn sections back on in More.</Empty></>;
   const P = PAGES[r] ?? Today;
   return <P />;
+}
+/** Android only: a slim bar above the page, so it never covers anything. */
+function UpdateBar() {
+  const u = useSyncExternalStore(onUpdate, updateState);
+  if (!u.release) return null;
+  const busy = u.step === "loading" || u.step === "installing";
+  return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.release.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Finish" : "Try again"}</button>}</div>;
 }
 function Journal({ store }: { store: Store }) {
   const d = useData(store), s = d?.settings[0];
@@ -95,7 +103,7 @@ function Journal({ store }: { store: Store }) {
   if (!app) return <Boot />;
   const tab = tabOf(route), item = (k: "today" | "research" | "studies" | "more", t: string) => <button onClick={() => go(k)} aria-current={tab === k ? "page" : undefined}><Icon n={k} />{t}</button>;
   return <Ctx.Provider value={app}>
-    <main>{store.mode === "demo" && <div className="demo"><span>Demo with made-up data</span><button className="link" onClick={leaveDemo}>Leave</button></div>}<div className="in" key={route}><Screen route={route} /></div></main>
+    <main><UpdateBar />{store.mode === "demo" && <div className="demo"><span>Demo with made-up data</span><button className="link" onClick={leaveDemo}>Leave</button></div>}<div className="in" key={route}><Screen route={route} /></div></main>
     <nav aria-label="Main"><div className="brand"><Logo simple />UpGrade</div>{item("today", "Today")}{item("research", "Research")}<button className="add" onClick={() => setSheet(<AddSheet key="add" />)} aria-label="Add"><Icon n="plus" /><span>Add</span></button>{item("studies", "Studies")}{item("more", "More")}</nav>
     <dialog ref={dlg} aria-labelledby="dt" onClose={close} onClick={(e) => { if (e.target === dlg.current && !dlg.current.querySelector("form")) close(); }}>{sheet}</dialog>
     <div id="toast" role="status" hidden={!note}>{note && <><span>{note.text}</span>{note.undo ? <button onClick={async () => { const u = note.undo!; say(""); try { await u(); } catch { say("That could not be undone."); } }}>Undo</button> : <span />}</>}</div>
@@ -130,6 +138,10 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 }
 createRoot(document.getElementById("root")!).render(<Guard><Root /></Guard>);
 
+if (isApp) {
+  const look = () => { if (!document.hidden) void checkUpdate(); };
+  document.addEventListener("visibilitychange", look); look();
+}
 if (import.meta.env.PROD && import.meta.env.MODE !== "android" && "serviceWorker" in navigator)
   addEventListener("load", async () => {
     try {

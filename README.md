@@ -39,7 +39,7 @@ Grades follow BRAC University's scale, where 90 or more is an A. UpGrade is a pe
 
 ## Your data
 
-There is no server, account or tracking. PDFs are read on the device too. Everything is stored on your device. **More > Backup and restore** saves one file that you keep, and that also moves your data to a new device. A backup is checked completely before it replaces anything, and one copy of the old data is kept.
+There is no server, account or tracking. The Android app asks GitHub up to twice a day whether there is a newer version, and sends nothing about you or your data. PDFs are read on the device too. Everything is stored on your device. **More > Backup and restore** saves one file that you keep, and that also moves your data to a new device. A backup is checked completely before it replaces anything, and one copy of the old data is kept.
 
 The Android app also keeps a second copy in its own private folder. If the phone loses power during a save, Android can drop later entries or the whole database, so UpGrade checks this at every start and brings the data back.
 
@@ -47,7 +47,7 @@ The Android app also keeps a second copy in its own private folder. If the phone
 
 | Device | How to install | Reminders |
 | --- | --- | --- |
-| Android | Download the APK from Releases | Yes, also when the app is closed |
+| Android | Download the APK from Releases once. Later versions install from the Update button | Yes, also when the app is closed |
 | iPhone, iPad | Safari > Share > Add to Home Screen | Through your calendar |
 | Windows, Mac, Linux | Install button in Chrome or Edge, or use it in the browser | Through your calendar |
 
@@ -67,6 +67,7 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 - `src/routine.ts`: finds classes in a routine PDF by where the text sits on the page (PDF.js reads the file)
 - `src/calendar.ts`: the calendar file
 - `src/theme.ts`: the colours and the logo, also used to draw every app icon
+- `src/update.ts` and `UpdaterPlugin.java`: finds a newer Android version, checks the file's fingerprint and installs it over the old one
 - `src/store.ts`: storage, undo, backup and restore
 - `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `Planner.tsx`, `Degree.tsx`, `Reading.tsx`, `Search.tsx`, `Reports.tsx`, `More.tsx`: the screens
 
