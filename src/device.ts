@@ -27,9 +27,9 @@ export async function remindersAllowed() {
   return (await LocalNotifications.checkPermissions()).display === "granted";
 }
 /** Replaces every alarm with the current list. Runs one at a time so two changes never mix. */
-export function setReminders(list: Reminder[]) {
+export function setReminders(list: Reminder[], colour: string) {
   if (!isApp) return Promise.resolve();
-  const key = JSON.stringify(list);
+  const key = colour + JSON.stringify(list);
   return (queue = queue.then(async () => {
     if (key === last) return;
     const { LocalNotifications } = await import("@capacitor/local-notifications");
@@ -40,7 +40,7 @@ export function setReminders(list: Reminder[]) {
     if (list.length)
       await LocalNotifications.schedule({
         notifications: list.map((r, i) => ({
-          id: i + 1, title: r.title, body: r.body, channelId: "reminders",
+          id: i + 1, title: r.title, body: r.body, channelId: "reminders", iconColor: colour,
           schedule: r.weekly ? { on: { ...r.weekly, second: 0 }, allowWhileIdle: true } : { at: r.at, allowWhileIdle: true },
         })),
       });

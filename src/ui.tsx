@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { clock, monthShort, parse, relative, daysBetween } from "./dates";
 import type { Data, Row, Settings } from "./model";
 import type { Store, Writer } from "./store";
+import { LOGO_BOX, logoArt } from "./theme";
 
 const PATHS = {
   today: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4", research: "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.4 2h12.2a1.5 1.5 0 0 0 1.4-2L14 9V3M7.5 15h9",
@@ -12,10 +13,13 @@ const PATHS = {
   eye: "M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", save: "M12 4v11M7.5 11l4.5 4.5 4.500-4.500M4 20h16",
   paint: "M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2-.8-1.600.3-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11h0M11 7.500h0M15.500 8.500h0",
   phone: "M7 3h10v18H7zM11 18h2",
-  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", logo: "M5 5v8a5.5 5.5 0 0 0 11 0V4M12 8l4-4 4 4",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", logo: "M1.4 12.3C1.4 19.8 10.8 20.8 16.6 16.1C19.7 13.6 21.0 9.9 21.1 4.1M19.0 6.7L21.1 3.6L23.0 6.8",
 };
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ n }: { n: IconName }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[n]} /></svg>;
+
+/** The logo on its white tile, in the current theme colour. */
+export const Logo = ({ simple }: { simple?: boolean }) => <span className="logo" aria-hidden="true"><svg viewBox={LOGO_BOX} dangerouslySetInnerHTML={{ __html: logoArt(simple) }} /></span>;
 
 export type App = {
   store: Store; d: Data; s: Settings; today: string; now: number;

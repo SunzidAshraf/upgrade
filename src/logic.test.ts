@@ -1,3 +1,4 @@
+import { ACCENTS, COLOURS, logoFile, mix, shades } from "./theme";
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { calendarFile, classesEnd } from "./calendar";
@@ -293,4 +294,20 @@ test("data from version 1.2 opens, and its backups still restore", async () => {
   expect([back.options, back.history, back.papers.length]).toEqual([[], [], 3]);
   await s.restore(back);
   expect((await s.read()).papers).toHaveLength(3);
+});
+
+describe("theme colours", () => {
+  const light = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  test.each(ACCENTS)("%s is easy to read in light and dark", (k) => {
+    const { acc, ink } = COLOURS[k];
+    for (const back of ["#ffffff", "#f6f6f4", mix("#ffffff", acc, 0.12)]) expect(contrast(acc, back)).toBeGreaterThanOrEqual(4.5);
+    for (const back of ["#121314", "#1c1e20", mix("#1c1e20", ink, 0.12)]) expect(contrast(ink, back)).toBeGreaterThanOrEqual(4.5);
+  });
+  test("each colour gives its own logo, with nothing left unfilled", () => {
+    const all = ACCENTS.map((k) => logoFile(COLOURS[k].acc));
+    expect(new Set(all).size).toBe(ACCENTS.length);
+    for (const s of all) expect(s).not.toMatch(/var\(|undefined|NaN/);
+    expect(shades("#2457c5")["--lg-mid"]).toBe("#2457c5");
+  });
 });

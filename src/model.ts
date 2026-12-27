@@ -1,3 +1,4 @@
+import { ACCENTS } from "./theme";
 import { z } from "zod";
 
 const id = z.string().min(1).max(80);
@@ -49,7 +50,7 @@ export const schemas = {
   // What was finished and when, for the group report and the semester review.
   history: z.object({ id, date, kind: z.enum(["task", "stage"]), owner: id, who: text, title: text, from: z.number().int().min(0).max(9).optional(), to: z.number().int().min(0).max(9).optional() }),
   settings: z.object({
-    id: z.literal("main"), theme: z.enum(["system", "light", "dark"]), accent: z.enum(["blue", "slate", "teal", "plum", "rust"]),
+    id: z.literal("main"), theme: z.enum(["system", "light", "dark"]), accent: z.enum(ACCENTS),
     hidden: z.array(z.string()).max(40), lastBackup: optDate, started: date,
     reminders: z.boolean(), dayBefore: time,
   }),

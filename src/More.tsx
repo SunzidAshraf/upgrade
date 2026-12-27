@@ -1,3 +1,4 @@
+import { ACCENTS, COLOURS } from "./theme";
 import { useEffect, useRef, useState } from "react";
 import { dayInline, dayLabel, daysBetween } from "./dates";
 import { calendarFile, classesEnd } from "./calendar";
@@ -6,7 +7,7 @@ import { SECTIONS, type Settings } from "./model";
 import { BillForm, DateForm, PaymentForm } from "./forms";
 import { allowReminders, canInstall, install, installed, isAndroid, isApp, isIos, remindersAllowed, saveFile, saveToPhone } from "./device";
 import { readBackup, setMode } from "./store";
-import { AddButton, Bar, Empty, Head, Ic, Icon, Link, List, Rel, Section, Tile, go, taka, useApp, type IconName } from "./ui";
+import { AddButton, Bar, Empty, Head, Ic, Icon, Link, List, Rel, Section, Tile, go, taka, useApp, type IconName, Logo } from "./ui";
 
 const Nav = ({ to, icon, children, sub }: { to: string; icon: IconName; children: string; sub?: string }) => <button className="row" onClick={() => go(to)}><Ic n={icon} /><span className="g"><h3>{children}</h3>{sub && <small>{sub}</small>}</span><Icon n="go" /></button>;
 const Switch = ({ on, label, change }: { on: boolean; label: string; change: () => void }) => <button className="row" role="switch" aria-checked={on} onClick={change}><span className="g">{label}</span><span className="sw" /></button>;
@@ -57,11 +58,11 @@ export function Install() {
   const order: (keyof typeof parts)[] = isIos ? ["ios", "android", "computer"] : isAndroid ? ["android", "ios", "computer"] : ["computer", "ios", "android"];
   return <><Head title="Install UpGrade" back="more" /><div className="stack cards" style={{ gap: 20 }}>{order.map((k) => parts[k])}</div></>;
 }
-const COLOURS: [Settings["accent"], string][] = [["blue", "#2457c5"], ["slate", "#365069"], ["teal", "#0b6b73"], ["plum", "#6a3a68"], ["rust", "#a8401c"]];
 export function Look() {
   const { s } = useApp(), set = useSet();
   return <><Head title="Appearance" back="more" /><div className="col split"><Section title="Theme"><div className="seg" style={{ margin: 0 }}>{(["light", "dark", "system"] as const).map((t) => <button key={t} aria-pressed={s.theme === t} onClick={() => set("Theme changed", { theme: t })}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></Section>
-    <Section title="Colour"><div className="card sws">{COLOURS.map(([k, c]) => <button key={k} className="dot" style={{ background: c }} aria-label={k} aria-pressed={s.accent === k} onClick={() => set("Colour changed", { accent: k })}><Icon n="check" /></button>)}</div></Section></div></>;
+    <Section title="Colour"><div className="card"><div className="look"><Logo /><div><h3>{COLOURS[s.accent].name}</h3><p className="m">The logo, buttons and charts all follow it.</p></div></div>
+      <div className="sws">{ACCENTS.map((k) => <button key={k} aria-pressed={s.accent === k} onClick={() => set("Colour changed", { accent: k })}><span className="dot" style={{ background: COLOURS[k].acc }}><Icon n="check" /></span>{COLOURS[k].name}</button>)}</div></div></Section></div></>;
 }
 /** Sends classes and dates to the calendar app, which can remind you on an iPhone too. */
 function CalendarSheet() {

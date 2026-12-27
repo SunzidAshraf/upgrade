@@ -8,7 +8,8 @@ import type { Settings } from "./model";
 import { allowReminders, barStyle, installed, isApp, isAndroid, isIos, onBack, setReminders } from "./device";
 import { Store, getMode, setMode, useData, type Mode, type Writer } from "./store";
 import { AddSheet } from "./forms";
-import { Ctx, Icon, go, Empty, Head, type App } from "./ui";
+import { Ctx, Icon, go, Empty, Head, type App, Logo } from "./ui";
+import { COLOURS, logoFile, shades, type Accent } from "./theme";
 import { Today, Upcoming } from "./Today";
 import { Group, Groups, Paper, Papers, Thesis, useResearchTabs } from "./Research";
 import { Assignments, Course, Exams, Grades, Week, useStudyTabs } from "./Studies";
@@ -20,12 +21,21 @@ const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcomin
 const tabOf = (r: string) => (/^(papers?|groups?|thesis|research)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : "more");
 const clockNow = () => { const d = new Date(); return { today: iso(d), now: d.getHours() * 60 + d.getMinutes() }; };
 
+const LAST = "upgrade-accent";
+/** Colours everything, also the logo in the browser tab. The last colour is remembered so the opening screen has it too. */
+function paint(accent: Accent, dark: boolean) {
+  const r = document.documentElement, { acc, ink } = COLOURS[accent];
+  for (const [k, v] of Object.entries({ "--acc": acc, "--accink": dark ? ink : acc, ...shades(acc) })) r.style.setProperty(k, v);
+  document.querySelector('link[rel="icon"]')?.setAttribute("href", `data:image/svg+xml,${encodeURIComponent(logoFile(acc, 64, { fill: 0.94, simple: true }))}`);
+}
+const lastAccent = (): Accent => { try { const a = localStorage.getItem(LAST) as Accent; return a in COLOURS ? a : "blue"; } catch { return "blue"; } };
+paint(lastAccent(), matchMedia("(prefers-color-scheme: dark)").matches);
 function useLook(s?: Pick<Settings, "theme" | "accent">) {
   useEffect(() => {
     if (!s) return;
     const r = document.documentElement, m = matchMedia("(prefers-color-scheme: dark)");
-    r.dataset.acc = s.accent;
-    const f = () => { const dark = s.theme === "dark" || (s.theme === "system" && m.matches); r.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121314" : "#f6f6f4"); void barStyle(dark); };
+    try { localStorage.setItem(LAST, s.accent); } catch { /* private window */ }
+    const f = () => { const dark = s.theme === "dark" || (s.theme === "system" && m.matches); r.dataset.theme = dark ? "dark" : "light"; paint(s.accent, dark); document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121314" : "#f6f6f4"); void barStyle(dark); };
     f(); m.addEventListener("change", f);
     return () => m.removeEventListener("change", f);
   }, [s?.theme, s?.accent]);
@@ -66,13 +76,13 @@ function Journal({ store }: { store: Store }) {
     return () => { v.removeEventListener("resize", f); v.removeEventListener("scroll", f); };
   }, []);
   useEffect(() => { const el = dlg.current; if (!el) return; if (sheet && !el.open) el.showModal(); if (!sheet && el.open) el.close(); }, [sheet]);
-  useEffect(() => { if (!d || store.mode === "demo") return; const f = () => void setReminders(reminders(d, new Date())); f(); addEventListener("upgrade-reminders", f); return () => removeEventListener("upgrade-reminders", f); }, [d, time.today, store]);
+  useEffect(() => { if (!d || store.mode === "demo") return; const f = () => void setReminders(reminders(d, new Date()), COLOURS[d.settings[0]?.accent ?? "blue"].acc); f(); addEventListener("upgrade-reminders", f); return () => removeEventListener("upgrade-reminders", f); }, [d, time.today, store]);
   const app = useMemo<App | null>(() => (d && s ? { store, d, s, ...time, shown: (k) => !s.hidden.includes(k), act, open: setSheet, close, toast: say } : null), [store, d, s, time, act, close, say]);
   if (!app) return <Boot />;
   const tab = tabOf(route), item = (k: "today" | "research" | "studies" | "more", t: string) => <button onClick={() => go(k)} aria-current={tab === k ? "page" : undefined}><Icon n={k} />{t}</button>;
   return <Ctx.Provider value={app}>
     <main>{store.mode === "demo" && <div className="demo"><span>Demo with made-up data</span><button className="link" onClick={leaveDemo}>Leave</button></div>}<div className="in" key={route}><Screen route={route} /></div></main>
-    <nav aria-label="Main"><div className="brand"><b><Icon n="logo" /></b>UpGrade</div>{item("today", "Today")}{item("research", "Research")}<button className="add" onClick={() => setSheet(<AddSheet key="add" />)} aria-label="Add"><Icon n="plus" /><span>Add</span></button>{item("studies", "Studies")}{item("more", "More")}</nav>
+    <nav aria-label="Main"><div className="brand"><Logo simple />UpGrade</div>{item("today", "Today")}{item("research", "Research")}<button className="add" onClick={() => setSheet(<AddSheet key="add" />)} aria-label="Add"><Icon n="plus" /><span>Add</span></button>{item("studies", "Studies")}{item("more", "More")}</nav>
     <dialog ref={dlg} aria-labelledby="dt" onClose={close} onClick={(e) => { if (e.target === dlg.current && !dlg.current.querySelector("form")) close(); }}>{sheet}</dialog>
     <div id="toast" role="status" hidden={!note}>{note && <><span>{note.text}</span>{note.undo ? <button onClick={async () => { const u = note.undo!; say(""); try { await u(); } catch { say("That could not be undone."); } }}>Undo</button> : <span />}</>}</div>
   </Ctx.Provider>;
@@ -82,13 +92,13 @@ const NoStorage = () => <div className="welcome"><h1>UpGrade can’t open its st
 const Boot = () => {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, []);
-  return slow ? <NoStorage /> : <Logo />;
+  return slow ? <NoStorage /> : <Opening />;
 };
-const Logo = () => <div className="boot" role="img" aria-label="Opening UpGrade"><span className="logo"><Icon n="logo" /></span></div>;
+const Opening = () => <div className="boot" role="img" aria-label="Opening UpGrade"><Logo /></div>;
 const Welcome = ({ choose }: { choose: (m: Mode, hidden?: string[]) => void }) => {
   useLook({ theme: "system", accent: "blue" });
   const [who, setWho] = useState(false);
-  return <div className="welcome"><span className="logo"><Icon n="logo" /></span>{who
+  return <div className="welcome"><Logo />{who
     ? <><h1>What do you study?</h1><p className="m">This only picks which sections you see first. You can change it any time in More.</p><button className="btn" onClick={() => choose("personal")}>Master’s or research</button><button className="btn" onClick={() => choose("personal", ["groups", "duties"])}>Undergraduate</button><button className="link" onClick={() => setWho(false)}>Back</button></>
     : <><h1>UpGrade</h1><p>Your classes, research, exams and tuition in one place. It works offline, needs no account, and your data stays on this device.</p><button className="btn" onClick={() => setWho(true)}>Start</button><button className="btn q" onClick={() => choose("demo")}>Try it with made-up data</button>{!isApp && !installed && isIos && <p className="note"><b>On iPhone and iPad, add UpGrade to your Home Screen first.</b> Tap Share, then Add to Home Screen, and open it from there. Safari can erase the data of sites you haven’t opened for a week.</p>}{!isApp && !installed && isAndroid && <p className="note">Want reminders? <a href={APK}>Get the Android app</a>, because a web page can’t remind you while it is closed.</p>}</>}</div>;
 };

@@ -1,3 +1,5 @@
+<img src="public/icon-192.png" width="96" alt="The UpGrade logo: a graduation cap over an open book, with an orange arrow climbing past it">
+
 # UpGrade
 
 **One quiet place for a student's day: classes, research, exams, marks and tuition. It works offline, needs no account, and keeps your data on your device.**
@@ -26,7 +28,7 @@ A master's student who also does research and helps run thesis groups keeps thei
 - **Studies:** weekly routine, assignments, exams and exam duties. Choose the university's routine PDF, tick your classes, and they are in your week, with a warning when two are at the same time. Marks show what you still need for an A. The CGPA calculator lets you try different grades. After three marks, a forecast shows the range your final mark will likely fall in.
 - **Semester planner:** add the courses you might take, by hand or from the routine PDF. It lists every set that fits together, fewest days on campus first, with the cost after your waiver and the CGPA it could lead to. One tap sets up the semester.
 - **Ahead:** a view of the next six weeks shows which one is busiest. When you set a meeting, it finds hours you are free. Before an exam or deadline, it can spread the work over your quietest days. One calendar file puts classes, meetings, exams and deadlines in Apple, Google, Samsung or Outlook calendar.
-- **More:** tuition and payments, academic calendar, a one-page semester review, five colours, light and dark themes.
+- **More:** tuition and payments, academic calendar, a one-page semester review, twelve colours that also change the logo, light and dark themes.
 
 Grades follow BRAC University's scale, where 90 or more is an A. UpGrade is a personal project and is not affiliated with the university.
 
@@ -54,6 +56,7 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 - `src/tables.ts`: reports, the semester review and thesis tables
 - `src/routine.ts`: finds classes in a routine PDF by where the text sits on the page (PDF.js reads the file)
 - `src/calendar.ts`: the calendar file
+- `src/theme.ts`: the colours and the logo, also used to draw every app icon
 - `src/store.ts`: storage, undo, backup and restore
 - `src/Today.tsx`, `Research.tsx`, `Studies.tsx`, `Planner.tsx`, `Reports.tsx`, `More.tsx`: the screens
 

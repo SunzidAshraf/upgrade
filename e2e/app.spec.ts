@@ -439,3 +439,19 @@ test("a routine PDF is dropped when you leave the page while it is read", async 
   await page.locator("#routine").setInputFiles(routinePdf());
   await expect(dialog(page).getByRole("heading", { name: "Which might you take?" })).toBeVisible();
 });
+test("a theme colour changes the logo, the buttons and the tab icon, and is remembered", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await demo(page);
+  const cap = page.locator(".brand .logo path").first(), add = page.locator("nav .add"), css = (l: typeof cap, k: string) => l.evaluate((e, k) => getComputedStyle(e).getPropertyValue(k), k);
+  const before = [await css(cap, "fill"), await css(add, "background-color"), await page.locator('link[rel="icon"]').getAttribute("href")];
+  await show(page, "look");
+  await expect(page.locator(".sws button")).toHaveCount(12);
+  await page.getByRole("button", { name: "Green" }).click();
+  await expect(page.getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+  await expect(add).toHaveCSS("background-color", "rgb(42, 111, 65)");
+  const after = [await css(cap, "fill"), await css(add, "background-color"), await page.locator('link[rel="icon"]').getAttribute("href")];
+  after.forEach((x, i) => expect(x).not.toBe(before[i]));
+  await page.reload();
+  await expect(add).toHaveCSS("background-color", "rgb(42, 111, 65)");
+  expect(await css(cap, "fill")).toBe(after[0]);
+});
