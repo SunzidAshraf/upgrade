@@ -94,4 +94,8 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 - The forecast assumes the rest of the course goes like the marks so far. In made-up semesters it is right about 8 times out of 10.
 - Group reports count tasks finished in version 1.3 or later.
 
+## Licence
+
+[MIT](LICENSE)
+
 Designed by [Sunzid Ashraf Mahi](https://sunzidashraf.vercel.app).
