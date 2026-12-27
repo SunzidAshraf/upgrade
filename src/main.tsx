@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { iso } from "./dates";
 import { reminders } from "./logic";
 import type { Settings } from "./model";
-import { allowReminders, barStyle, installed, isApp, isAndroid, isIos, onBack, setReminders } from "./device";
+import { copies, allowReminders, barStyle, installed, isApp, isAndroid, isIos, onBack, setReminders } from "./device";
 import { Store, getMode, setMode, useData, type Mode, type Writer } from "./store";
 import { AddSheet } from "./forms";
 import { Ctx, openSearch, Icon, go, Empty, Head, type App, Logo } from "./ui";
@@ -118,7 +118,7 @@ const Welcome = ({ choose }: { choose: (m: Mode, hidden?: string[]) => void }) =
 };
 function Root() {
   const [mode, set] = useState(getMode), [ready, setReady] = useState<Store | null>(null), [failed, setFailed] = useState(false), hidden = useRef<string[]>([]);
-  useEffect(() => { if (!mode) return; const s = new Store(mode); s.start(hidden.current).then(() => { setReady(s); if (mode === "personal") void navigator.storage?.persist?.(); }, (e) => { console.error(e); setFailed(true); }); }, [mode]);
+  useEffect(() => { if (!mode) return; const s = new Store(mode, mode === "personal" ? copies : undefined); s.start(hidden.current).then(() => { setReady(s); if (mode === "personal") void navigator.storage?.persist?.(); }, (e) => { console.error(e); setFailed(true); }); }, [mode]);
   if (failed) return <NoStorage />;
   if (!mode) return <Welcome choose={(m, h = []) => { hidden.current = h; setMode(m); set(m); if (m === "personal" && isApp) void allowReminders().then((ok) => ok && dispatchEvent(new Event("upgrade-reminders"))); }} />;
   return ready ? <Journal store={ready} /> : <Boot />;

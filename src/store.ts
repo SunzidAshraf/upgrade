@@ -9,10 +9,19 @@ const KEY = "upgrade-mode";
 export const getMode = () => { try { return localStorage.getItem(KEY) as Mode | null; } catch { return null; } };
 export const setMode = (m: Mode | null) => { try { m ? localStorage.setItem(KEY, m) : localStorage.removeItem(KEY); } catch { /* private window */ } };
 
+/**
+ * A second copy as plain files, only in the Android app. If the phone loses power during a save, Android can drop later
+ * entries or the whole database at the next start. Two files take turns, so a bad write never spoils both.
+ */
+export type Copies = { read: () => Promise<string[]>; write: (slot: number, json: string) => Promise<void> };
+const REV = "rev";
+
 export class Store {
   db: Dexie;
-  constructor(public mode: Mode) {
-    this.db = new Dexie(mode === "demo" ? "upgrade-demo" : "upgrade-personal");
+  private queue: Promise<void> = Promise.resolve();
+  private waiting = false;
+  constructor(public mode: Mode, private copies?: Copies) {
+    this.db = new Dexie(mode === "demo" ? "upgrade-demo" : "upgrade-personal", { chromeTransactionDurability: "strict" }); // A save counts only once it is on the disk, so a phone that loses power keeps it.
     const keys = (l: Table[]) => Object.fromEntries(l.map((t) => [t, "id"]));
     this.db.version(1).stores({ ...keys(TABLES.filter((t) => !SINCE[t])), recovery: "id" });
     for (const v of [2, 3]) this.db.version(v).stores(keys(TABLES.filter((t) => SINCE[t] === v)));
@@ -25,18 +34,44 @@ export class Store {
     });
     return d;
   }
+  /** Every save has a number. A copy with a higher one means the database lost something. */
+  private async rev() { return Number(((await this.db.table("recovery").get(REV)) as { json: string } | undefined)?.json ?? 0); }
+  private async next() { await this.db.table("recovery").put({ id: REV, json: String((await this.rev()) + 1) }); }
+  /** Brings the copy up to date. Saves that come quickly after each other share one write. */
+  copy() {
+    const { copies } = this;
+    if (!copies || this.waiting) return this.queue;
+    this.waiting = true;
+    return (this.queue = this.queue.then(async () => {
+      this.waiting = false;
+      const [rev, data] = await this.db.transaction("r", [...TABLES, "recovery"], async () => [await this.rev(), await this.read()] as const);
+      await copies.write(rev % 2, JSON.stringify({ app: "UpGrade", version: 1, savedAt: new Date().toISOString(), rev, data }));
+    }).catch((e) => console.warn("The second copy could not be written", e)));
+  }
+  private async newestCopy() {
+    const all = (await this.copies?.read().catch(() => [])) ?? [];
+    return all.flatMap((json) => { try { return [{ rev: Number((JSON.parse(json) as { rev?: number }).rev) || 0, data: readBackup(json).data }]; } catch { return []; } }).sort((a, b) => b.rev - a.rev)[0];
+  }
   async start(hidden: string[] = []) {
-    await this.db.transaction("rw", TABLES, async () => {
-      if (await this.db.table("settings").get("main")) return;
+    const spare = await this.newestCopy();
+    await this.db.transaction("rw", [...TABLES, "recovery"], async () => {
+      const here = await this.db.table("settings").get("main");
+      if (spare?.data.settings.length && (!here || spare.rev > (await this.rev()))) {
+        for (const t of TABLES) { await this.db.table(t).clear(); await this.db.table(t).bulkPut(spare.data[t]); }
+        await this.db.table("recovery").put({ id: REV, json: String(spare.rev) });
+        return;
+      }
+      if (here) return;
       const today = iso(new Date());
       const d = this.mode === "demo" ? sample(today) : { ...emptyData(), steps: thesisSteps(), chapters: thesisChapters(), settings: [newSettings(today, hidden)] };
       for (const t of TABLES) await this.db.table(t).bulkPut(d[t]);
     });
+    void this.copy();
   }
   /** Runs one change as a single transaction and returns a function that undoes exactly that change. */
   async change(fn: (w: Writer) => Promise<void> | void) {
     const before = new Map<string, [Table, string, unknown]>();
-    await this.db.transaction("rw", TABLES, async () => {
+    await this.db.transaction("rw", [...TABLES, "recovery"], async () => {
       const keep = async (t: Table, id: string) => {
         const k = `${t}/${id}`;
         if (!before.has(k)) before.set(k, [t, id, await this.db.table(t).get(id)]);
@@ -52,11 +87,16 @@ export class Store {
         del: async (t, id) => { await keep(t, id); await this.db.table(t).delete(id); },
         all: (t) => this.table(t).toArray(),
       };
-      await fn(w);
+      await fn(w); await this.next();
     });
-    return () => this.db.transaction("rw", TABLES, async () => {
-      for (const [t, id, old] of before.values()) old ? await this.db.table(t).put(old) : await this.db.table(t).delete(id);
-    });
+    void this.copy();
+    return async () => {
+      await this.db.transaction("rw", [...TABLES, "recovery"], async () => {
+        for (const [t, id, old] of before.values()) old ? await this.db.table(t).put(old) : await this.db.table(t).delete(id);
+        await this.next();
+      });
+      void this.copy();
+    };
   }
   async backup() {
     return JSON.stringify({ app: "UpGrade", version: 1, savedAt: new Date().toISOString(), data: await this.read() }, null, 1);
@@ -68,7 +108,9 @@ export class Store {
       await this.db.table("recovery").put({ id: "last", json: old });
       for (const t of TABLES) { await this.db.table(t).clear(); await this.db.table(t).bulkPut(d[t]); }
       if (!d.settings.length) await this.db.table("settings").put(newSettings(iso(new Date())));
+      await this.next();
     });
+    void this.copy();
   }
   async recovery() { return ((await this.db.table("recovery").get("last")) as { json: string } | undefined)?.json; }
 }

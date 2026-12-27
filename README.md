@@ -41,6 +41,8 @@ Grades follow BRAC University's scale, where 90 or more is an A. UpGrade is a pe
 
 There is no server, account or tracking. PDFs are read on the device too. Everything is stored on your device. **More > Backup and restore** saves one file that you keep, and that also moves your data to a new device. A backup is checked completely before it replaces anything, and one copy of the old data is kept.
 
+The Android app also keeps a second copy in its own private folder. If the phone loses power during a save, Android can drop later entries or the whole database, so UpGrade checks this at every start and brings the data back.
+
 ## Devices
 
 | Device | How to install | Reminders |
@@ -70,7 +72,7 @@ React and TypeScript, with Vite. Data is kept in IndexedDB through Dexie, and Zo
 
 ## Tests
 
-Unit tests cover dates, grades, fees, reminder times, calendar files, routine reading, course combinations, degree rules, BibTeX, search, the forecast, thesis tables and damaged backups. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
+Unit tests cover dates, grades, fees, reminder times, calendar files, routine reading, course combinations, degree rules, BibTeX, search, the forecast, thesis tables, damaged backups and a lost database. Browser tests run in Chrome and in Safari's engine. They open every screen at nine sizes, in light and dark, and check that nothing is cut off or too small to tap. They also run the main tasks from start to finish, including offline use and moving a backup to another browser.
 
 ```
 npm install
@@ -86,6 +88,7 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 - Devices do not sync. A backup file moves the data.
 - iPhone and iPad layouts are tested with Safari's engine, not yet on real devices.
 - The routine reader is made for BRACU's postgraduate routine of Fall 2026, where each row has a course code, a day and a time. That PDF has no end times, so you choose the class length. A scanned PDF can't be read.
+- The second copy is only in the Android app. In a browser, the backup file is the only other copy.
 - The calendar file is a copy. Later changes in UpGrade do not reach the calendar.
 - The semester planner does not know prerequisites or seat limits. The degree rules come from BRACU's programme page as read in December 2026. Check both with the university.
 - The forecast assumes the rest of the course goes like the marks so far. In made-up semesters it is right about 8 times out of 10.

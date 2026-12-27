@@ -52,6 +52,17 @@ export async function saveToPhone(name: string, content: string) {
   const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
   await Filesystem.writeFile({ path: `UpGrade/${name}`, data: content, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
 }
+/** The second copy of everything, in the app's own private folder. */
+export const copies = !isApp ? undefined : {
+  read: async () => {
+    const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+    return Promise.all([0, 1].map(async (i) => { try { return String((await Filesystem.readFile({ path: `copy-${i}.json`, directory: Directory.Data, encoding: Encoding.UTF8 })).data); } catch { return ""; } }));
+  },
+  write: async (slot: number, data: string) => {
+    const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+    await Filesystem.writeFile({ path: `copy-${slot}.json`, data, directory: Directory.Data, encoding: Encoding.UTF8 });
+  },
+};
 /** Downloads the file on the web; opens the share screen on Android. */
 export async function saveFile(name: string, content: string, type = "application/json") {
   if (isApp) {

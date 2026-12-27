@@ -13,7 +13,7 @@ import { backupDue, bill, cgpa, idleDays, marks, nextMeeting, reminders, summary
 import Dexie from "dexie";
 import { TABLES, SINCE, emptyData, newSettings, type Row } from "./model";
 import { sample } from "./sample";
-import { Store, readBackup } from "./store";
+import { Store, readBackup, type Copies } from "./store";
 
 const T = "2027-02-08";
 const course = (items: [number, number | null][], grade = "A", credits = 3): Row<"courses"> =>
@@ -420,4 +420,50 @@ test("data from version 1.4 opens with the new lists empty", async () => {
   const s = new Store("personal"); await s.start();
   const now = await s.read();
   expect([now.courses.length, now.degree, now.plans, now.readings]).toEqual([full.courses.length, [], [], []]);
+});
+
+describe("the second copy on Android", () => {
+  const disk = () => { const files = ["", ""]; return { files, read: async () => [...files], write: async (i: number, json: string) => { files[i] = json; } }; };
+  const open = async (copies: Copies) => { const s = new Store("personal", copies); await s.start(); return s; };
+  const add = async (s: Store, title: string) => { const undo = await s.change((w) => w.put("tasks", { id: title, title, date: T, done: false, paperId: "" })); await s.copy(); return undo; };
+  const titles = async (s: Store) => (await s.read()).tasks.map((t) => t.title).sort();
+  const fresh = async () => { await Dexie.delete("upgrade-personal"); const f = disk(), s = await open(f); return { f, s }; };
+  test("brings everything back when Android deleted the database", async () => {
+    const { f, s } = await fresh();
+    await add(s, "a"); await add(s, "b"); s.db.close(); await Dexie.delete("upgrade-personal");
+    const again = await open(f);
+    expect(await titles(again)).toEqual(["a", "b"]);
+    await add(again, "c"); again.db.close(); await Dexie.delete("upgrade-personal");
+    expect(await titles(await open(f))).toEqual(["a", "b", "c"]);
+  });
+  test("brings back entries the database lost, also undone and restored ones", async () => {
+    const { f, s } = await fresh();
+    await add(s, "a");
+    const lose = async (st: Store, title: string) => { await st.db.table("tasks").delete(title); const r = await st.db.table("recovery").get("rev"); await st.db.table("recovery").put({ id: "rev", json: String(Number(r.json) - 1) }); st.db.close(); };
+    await add(s, "b"); await lose(s, "b");
+    const x = await open(f); expect(await titles(x)).toEqual(["a", "b"]);
+    const undo = await add(x, "c"); await undo(); await x.copy(); x.db.close();
+    const y = await open(f); expect(await titles(y)).toEqual(["a", "b"]);
+    await y.restore(sample(T)); await y.copy(); y.db.close(); await Dexie.delete("upgrade-personal");
+    expect((await (await open(f)).read()).papers).toHaveLength(3);
+  });
+  test("a half-written copy is ignored, and an older copy never replaces newer data", async () => {
+    const { f, s } = await fresh();
+    await add(s, "a"); await add(s, "b"); s.db.close();
+    const newest = f.files.map((x) => JSON.parse(x).rev), i = newest[0] > newest[1] ? 0 : 1, good = f.files[i];
+    f.files[i] = good.slice(0, 200);
+    const x = await open(f); expect(await titles(x)).toEqual(["a", "b"]); await x.copy(); x.db.close();
+    f.files[i] = "\u0000".repeat(500); await Dexie.delete("upgrade-personal");
+    expect(await titles(await open(f))).toEqual(["a"]);
+  });
+  test("a copy that cannot be read or written never stops the app", async () => {
+    await Dexie.delete("upgrade-personal");
+    const s = await open({ read: async () => { throw new Error("x"); }, write: async () => { throw new Error("full"); } });
+    await add(s, "a"); expect(await titles(s)).toEqual(["a"]);
+  });
+  test("quick saves share a write and the last one always gets in", async () => {
+    const { f, s } = await fresh();
+    await Promise.all(Array.from({ length: 20 }, (_, i) => s.change((w) => w.put("tasks", { id: `${i}`, title: `${i}`, date: T, done: false, paperId: "" })))); await s.copy();
+    expect(Math.max(...f.files.filter(Boolean).map((x) => JSON.parse(x).data.tasks.length))).toBe(20);
+  });
 });
