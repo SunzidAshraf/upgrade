@@ -30,7 +30,23 @@ public class UpdaterPlugin extends Plugin {
     @Override
     public void load() {
         open = new WeakReference<>(this);
-        file().delete();
+    }
+
+    private boolean matches(String version) {
+        if (!version.matches(VERSION) || !file().isFile()) return false;
+        android.content.pm.PackageInfo info = getContext().getPackageManager()
+                .getPackageArchiveInfo(file().getAbsolutePath(), 0);
+        return info != null && getContext().getPackageName().equals(info.packageName)
+                && version.equals(info.versionName);
+    }
+
+    @PluginMethod
+    public void cached(PluginCall call) {
+        String version = call.getString("version", "");
+        new Thread(() -> {
+            try { call.resolve(new JSObject().put("ready", matches(version))); }
+            catch (Exception e) { call.reject("Could not read update", e); }
+        }).start();
     }
 
     private File file() {
@@ -95,6 +111,7 @@ public class UpdaterPlugin extends Plugin {
         new Thread(() -> {
             try {
                 fetch(apk(version));
+                if (!matches(version)) throw new IOException("Unexpected app or version");
                 call.resolve();
             } catch (Exception e) {
                 file().delete();

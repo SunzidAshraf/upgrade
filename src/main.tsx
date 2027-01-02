@@ -19,13 +19,13 @@ import { ReadingList } from "./Reading";
 import { Search } from "./Search";
 import { Review } from "./Reports";
 import { checkUpdate, onUpdate, runUpdate, updateState, updateText } from "./update";
-import { APK, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
+import { APK, Updates, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
 
 import { Privacy } from "./Privacy";
 import { Snapshots } from "./Recovery";
 import { Workspace } from "./Workspace";
 const Tools=lazy(()=>import("./Tools"));
-const PAGES: Record<string, () => ReactNode> = { tools:()=> <Suspense fallback={<p>Opening study tools…</p>}><Tools/></Suspense>, workspace: Workspace, today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
+const PAGES: Record<string, () => ReactNode> = { updates: Updates, tools:()=> <Suspense fallback={<p>Opening study tools…</p>}><Tools/></Suspense>, workspace: Workspace, today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
 const tabOf = (r: string) => (/^(papers?|groups?|thesis|research|reading)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : r === "search" ? "" : "more");
 const clockNow = () => { const d = new Date(); return { today: iso(d), now: d.getHours() * 60 + d.getMinutes() }; };
 
@@ -62,7 +62,7 @@ function UpdateBar() {
   const u = useSyncExternalStore(onUpdate, updateState);
   if (!u.version) return null;
   const busy = u.step === "loading" || u.step === "installing";
-  return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Finish" : "Try again"}</button>}</div>;
+  return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Install" : "Try again"}</button>}</div>;
 }
 function Journal({ store }: { store: Store }) {
   const [route, setRoute] = useState(() => location.hash.slice(1) || "today"), [time, setTime] = useState(clockNow);

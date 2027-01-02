@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const phone = vi.hoisted(() => ({ latest: vi.fn() }));
+const phone = vi.hoisted(() => ({ latest: vi.fn(), cached:vi.fn(), download:vi.fn(), install:vi.fn(), addListener:vi.fn() }));
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true }, registerPlugin: () => phone }));
-import { checkUpdate, newer, updateState } from "./update";
+import { checkUpdate, newer, updateState, setAutomaticDownloads, runUpdate } from "./update";
 
 const kept = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
@@ -38,6 +38,21 @@ describe("updates", () => {
     expect(await checkUpdate()).toBe("none");
     phone.latest.mockResolvedValue({ version: "999.0.0" });
     expect(await checkUpdate()).toBe("new");
+  });
+  it("downloads once on request and waits for installation approval",async()=>{
+    phone.latest.mockResolvedValue({version:"990.0.0"});
+    phone.cached.mockResolvedValue({ready:false});
+    await checkUpdate(true);
+    expect(phone.download).not.toHaveBeenCalled();
+    setAutomaticDownloads(true);
+    await Promise.all([checkUpdate(true),checkUpdate(true)]);
+    await vi.waitFor(()=>expect(updateState().step).toBe("waiting"));
+    expect(phone.download).toHaveBeenCalledTimes(1);
+    expect(phone.install).not.toHaveBeenCalled();
+    await runUpdate();
+    expect(phone.install).toHaveBeenCalledTimes(1);
+    phone.addListener.mock.calls.find(c=>c[0]==="stopped")![1]({cancelled:true});
+    expect(updateState().step).toBe("waiting");
   });
   it("reads what version 1.6.0 left behind", async () => {
     kept.set("upgrade-update", JSON.stringify({ at: Date.now(), release: { version: "999.0.0", url: "x", sha256: "y" } }));

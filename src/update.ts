@@ -11,6 +11,7 @@ export function newer(a: string, b: string) {
 }
 
 const Updater = registerPlugin<{
+  cached(o: {version:string}): Promise<{ready:boolean}>;
   latest(): Promise<{ version: string }>;
   download(o: { version: string }): Promise<void>;
   install(): Promise<void>;
@@ -25,7 +26,19 @@ const set = (x: Partial<State>) => { state = { ...state, ...x }; dispatchEvent(n
 export const onUpdate = (f: () => void) => { addEventListener(KEY, f); return () => removeEventListener(KEY, f); };
 
 /** Asks GitHub which version is the newest, at most twice a day unless the person asks. Sends nothing about them. */
-export async function checkUpdate(asked = false): Promise<"new" | "none" | "failed"> {
+const AUTO = "upgrade-auto-download";
+export function automaticDownloads(){
+  try{return localStorage.getItem(AUTO)==="yes";}catch{return false;}
+}
+export function setAutomaticDownloads(enabled:boolean){
+  localStorage.setItem(AUTO,enabled?"yes":"no");
+}
+type Result="new"|"none"|"failed";
+let checking:Promise<Result>|undefined;
+export function checkUpdate(asked=false){
+  return checking??=lookup(asked).finally(()=>{checking=undefined});
+}
+async function lookup(asked:boolean): Promise<"new" | "none" | "failed"> {
   if (!Capacitor.isNativePlatform()) return "none";
   let at = 0, version: string | null = null;
   try { const s = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (s) { at = Number(s.at) || 0; version = readVersion(s.version); } } catch { /* asks again */ }
@@ -37,27 +50,36 @@ export async function checkUpdate(asked = false): Promise<"new" | "none" | "fail
     } catch { if (asked) return "failed"; }
   }
   const found = version && newer(version, __VERSION__) ? version : null;
-  if (state.step === "ready" || state.step === "failed") set({ version: found, step: "ready" });
+  if(state.step==="loading"||state.step==="installing")return "new";
+  if(found && (found!==state.version || state.step!=="waiting")){
+    let cached=false;
+    try { cached=(await Updater.cached({version:found})).ready; } catch { /* redownload if cache unavailable */ }
+    if(updateState().step==="loading"||updateState().step==="installing")return "new";
+    set({version:found,step:cached?"waiting":"ready",percent:cached?100:0});
+    if(!cached && automaticDownloads())void runUpdate(true);
+  }else if(!found)set({version:null,step:"ready",percent:0});
   return found ? "new" : "none";
 }
 /** Downloads and installs. Android then closes UpGrade and replaces it; the data stays. */
-export async function runUpdate() {
+export async function runUpdate(downloadOnly=false) {
   const { version, step } = state;
   if (!version || step === "loading" || step === "installing") return;
+  if(downloadOnly && step==="waiting")return;
+  set({step:step==="waiting"?"installing":"loading",percent:0});
   try {
     if (!listening) {
-      listening = true;
       await Updater.addListener("progress", ({ percent }) => { if (state.step === "loading") set({ percent }); });
-      await Updater.addListener("stopped", ({ cancelled }) => set({ step: cancelled ? "ready" : "failed" }));
+      await Updater.addListener("stopped", ({ cancelled }) => set({ step: cancelled ? "waiting" : "failed" }));
+      listening=true;
     }
     if (step !== "waiting") {
       set({ step: "loading", percent: 0 });
       await Updater.download({ version });
       // Never close a form that is being filled in. The person taps once more when they are done.
-      if (document.querySelector("dialog[open]")) return set({ step: "waiting" });
+      if (downloadOnly || document.hidden || document.querySelector("dialog[open]")) return set({ step: "waiting" });
     }
     set({ step: "installing" });
     await Updater.install();
   } catch (e) { console.error(e); set({ step: "failed" }); }
 }
-export const updateText = ({ version, step, percent }: State) => ({ ready: `Update to ${version}`, loading: `Downloading ${percent}%`, waiting: "Finish the update", installing: "Installing. UpGrade closes when it is done.", failed: "Update failed. Try again" })[step];
+export const updateText = ({ version, step, percent }: State) => ({ ready: `Update to ${version}`, loading: `Downloading ${percent}%`, waiting: `Install ${version}`, installing: "Installing. UpGrade closes when it is done.", failed: "Update failed. Try again" })[step];

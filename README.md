@@ -47,7 +47,7 @@ The Android app also keeps a second copy in its own private folder. If the phone
 
 | Device | How to install | Reminders |
 | --- | --- | --- |
-| Android | Download the APK from Releases once. Later versions install from the Update button | Yes, also when the app is closed |
+| Android | Download the APK from Releases once. Use More → App updates to check for a release or enable automatic downloads. Tap Install when ready and confirm any Android prompts. Web users can check for updates from the same screen | Yes, also when the app is closed |
 | iPhone, iPad | Safari > Share > Add to Home Screen | Through your calendar |
 | Windows, Mac, Linux | Install button in Chrome or Edge, or use it in the browser | Through your calendar |
 
