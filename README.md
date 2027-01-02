@@ -101,7 +101,7 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 
 Designed by [Sunzid Ashraf Mahi](https://sunzidashraf.vercel.app).
 
-## MSc workspace on the development branch
+## MSc workspace in 1.7.0
 
 Open **Today → My day at a glance** for classes, the next room, assignments, a study suggestion, attendance, grade targets, thesis actions, fees and degree progress. Suggestions use the earliest deadline. The planned finish assumes you pass the scheduled credits. Confirm exceptions and clearance with your department.
 
