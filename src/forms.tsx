@@ -1,5 +1,6 @@
+import { weighted } from "./academic";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { addDays, clock, dayLabel, DAYS, minutes } from "./dates";
+import { parse, addDays, clock, dayLabel, DAYS, minutes } from "./dates";
 import { plain, rank } from "./credits";
 import { nextMeeting } from "./logic";
 import { GRADES, type Row } from "./model";
@@ -10,7 +11,7 @@ import { go, Ic, Link, Title, useApp, type App, type IconName } from "./ui";
 /** For the degree plan. UpGrade knows BRACU’s courses, so choosing by hand is rarely needed. */
 export const COUNTS: [string, string][] = [["", "Decide for me"], ["core", "Required course"], ["elective", "Elective"], ["outside", "Elective from outside"], ["thesis", "Thesis or project"], ["none", "Doesn’t count"]];
 type Values = Record<string, string>;
-type Field = {
+export type Field = {
   k: string; label: string; type?: "text" | "date" | "time" | "number" | "email" | "url" | "area" | "select";
   value?: string | number; required?: boolean; options?: [string, string][]; max?: number; min?: number; half?: boolean; when?: (v: Values) => boolean;
 };
@@ -92,16 +93,19 @@ const FreeTimes = ({ from, skip, now, set }: { from: string; skip?: string; now:
   if (!on) return <p style={{ margin: "-8px 0" }}><Link onClick={() => setOn(true)}>Find a time I’m free</Link></p>;
   return <div className="stack"><p className="m">{l.length ? "Free in your week. Fridays are left out." : "No free hour between 9 AM and 9 PM in the next days."}</p><div className="stages">{l.map((x) => <button type="button" key={x.date + x.time} aria-pressed={now.date === x.date && now.time === x.time} onClick={() => set(x)}>{dayLabel(x.date, today)}, {clock(x.time)}</button>)}</div></div>;
 };
-export const EventForm = ({ x, kind }: { x?: Row<"events">; kind: "exam" | "duty" | "assignment" }) => {
-  const { today, open } = useApp(), k = x?.kind ?? kind;
+export const EventForm = ({ x, kind, course }: { course?:Row<"courses">; x?: Row<"events">; kind: "exam" | "duty" | "assignment" }) => {
+  const { today, open,d } = useApp(), k = x?.kind ?? kind;
   return <Form title={x ? `Edit ${WHAT[k as "exam"]}` : `New ${WHAT[k as "exam"]}`} fields={[
+    {k:"course",label:"Link to course",type:"select",value:x?.owner ?? course?.id,options:[["","No course"],...d.courses.map(c=>[c.id,c.code+" "+c.semester] as [string,string])]},
     ...(k === "assignment" ? [] : [{ k: "kind", label: "Type", type: "select" as const, value: k, options: [["exam", "My exam"], ["duty", "Exam duty"]] as [string, string][] }]),
     { k: "title", label: k === "assignment" ? "Course and assignment" : "Course or exam", required: true, value: x?.title },
     { k: "date", label: "Date", type: "date", required: true, half: true, value: x?.date ?? addDays(today, 7) }, { k: "time", label: "Time", type: "time", required: true, half: true, value: x?.time ?? (k === "assignment" ? "23:59" : "18:30") },
+    {k:"repeat",label:"Number of weekly occurrences",type:"number",min:1,max:52,value:1,when:()=>!x},
     { k: "place", label: k === "assignment" ? "Notes" : "Room, syllabus and notes", type: "area", value: x?.place },
   ]} aid={x && k !== "duty" && !x.done && x.date > today ? () => <p style={{ margin: "-8px 0" }}><Link onClick={() => open(<StudyPlan e={x} />)}>Plan the work on quiet days</Link></p> : undefined}
     note={k === "duty" ? "Reminders come the day before and an hour before." : "A reminder comes the day before."}
-    save={(w, v) => w.put("events", { id: x?.id ?? uid(), owner: "", done: x?.done ?? false, kind: (v.kind as "exam") ?? "assignment", title: v.title, date: v.date, time: v.time, place: v.place })}
+    check={v=>!Number.isInteger(+v.repeat)||+v.repeat<1?"Use a whole number of weeks.":undefined}
+    save={async(w,v)=>{for(let i=0;i<+v.repeat;i++)await w.put("events",{id:x?.id??uid(),owner:v.course,done:x?.done??false,kind:(v.kind as "exam")??"assignment",title:v.title,date:addDays(v.date,i*7),time:v.time,place:v.place})}}
     remove={x && { label: `Delete ${WHAT[k as "exam"]}`, run: (w) => w.del("events", x.id) }} />;
 };
 export const MeetingForm = ({ x, owner }: { x?: Row<"events">; owner?: string }) => {
@@ -215,13 +219,19 @@ export const LinkForm = ({ x }: { x?: Row<"links"> }) => (
     check={(v) => (/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v.url) ? undefined : "The address should start with https://")}
     save={(w, v) => w.put("links", { id: x?.id ?? uid(), title: v.title, url: v.url })} remove={x && { label: "Delete link", run: (w) => w.del("links", x.id) }} />
 );
-export const SlotForm = ({ x }: { x?: Row<"slots"> }) => (
+export const SlotForm = ({ x, course }: { x?: Row<"slots">; course?: Row<"courses"> }) => {
+  const {d}=useApp();
+  return (
   <Form title={x ? "Edit weekly time" : "New weekly time"} fields={[
     { k: "kind", label: "Type", type: "select", half: true, value: x?.kind, options: [["class", "Class"], ["consultation", "Consultation"]] }, { k: "day", label: "Day", type: "select", half: true, value: x?.day, options: DAYS.map((n, i) => [String(i), n]) },
-    { k: "title", label: "Course or name", required: true, value: x?.title }, { k: "start", label: "Starts", type: "time", required: true, half: true, value: x?.start ?? "18:30" }, { k: "end", label: "Ends", type: "time", required: true, half: true, value: x?.end ?? "21:30" }, { k: "place", label: "Room", value: x?.place },
-  ]} note="A reminder comes an hour before, every week." check={(v) => (minutes(v.end) > minutes(v.start) ? undefined : "The end time should be after the start time.")}
-    save={(w, v) => w.put("slots", { id: x?.id ?? uid(), kind: v.kind as "class", day: num(v.day), title: v.title, start: v.start, end: v.end, place: v.place })} remove={x && { label: "Delete from the week", run: (w) => w.del("slots", x.id) }} />
-);
+    { k: "title", label: "Course or name", required: true, value: x?.title ?? course?.code }, { k: "start", label: "Starts", type: "time", required: true, half: true, value: x?.start ?? "18:30" }, { k: "end", label: "Ends", type: "time", required: true, half: true, value: x?.end ?? "21:30" }, { k: "place", label: "Room", value: x?.place },
+    {k:"once",label:"One-off or makeup class date (overrides weekday)",type:"date",value:x?.once},
+    {k:"skip",label:"Skip dates (YYYY-MM-DD, comma-separated)",value:x?.skip},
+    {k:"termId",label:"Semester",type:"select",value:x?.termId,options:[["","Every week"],...d.journal.filter(j=>j.kind==="term").map(j=>[j.id,j.fields.title] as [string,string])]},
+    {k:"courseId",label:"Link to course",type:"select",value:x?.courseId ?? course?.id,options:[["","No course"],...d.courses.map(c=>[c.id,c.code+" "+c.semester] as [string,string])]},
+  ]} note="Choose a semester to skip holidays and stop after the last week." check={(v) => v.skip && v.skip.split(/[,\s]+/).some(s=>!/^\d{4}-\d\d-\d\d$/.test(s))?"Check skipped dates.":(minutes(v.end) > minutes(v.start) ? undefined : "The end time should be after the start time.")}
+    save={(w, v) => w.put("slots", { id: x?.id ?? uid(), termId:v.termId || undefined, courseId:v.courseId || undefined, once:v.once||undefined,skip:v.skip||undefined,kind: v.kind as "class", day:v.once?parse(v.once).getDay():num(v.day), title: v.title, start: v.start, end: v.end, place: v.place })} remove={x && { label: "Delete from the week", run: (w) => w.del("slots", x.id) }} />
+); };
 export const CourseForm = ({ x, finished }: { x?: Row<"courses">; finished?: boolean }) => {
   const { d } = useApp(), rules = d.degree[0] && d.degree[0].program !== "other";
   return <Form title={x ? "Edit course" : "New course"} fields={[
@@ -240,10 +250,17 @@ export const CourseForm = ({ x, finished }: { x?: Row<"courses">; finished?: boo
 };
 export const MarkForm = ({ c, i }: { c: Row<"courses">; i?: number }) => {
   const m = i === undefined ? undefined : c.items[i], others = c.items.reduce((a, y, j) => a + (j === i ? 0 : y.outOf), 0);
-  return <Form title={m ? "Edit mark" : "New mark"} fields={[{ k: "name", label: "Quiz, midterm, final…", required: true, value: m?.name }, { k: "outOf", label: "Counts for", type: "number", min: 0, max: 100, required: true, half: true, value: m?.outOf }, { k: "got", label: "You got", type: "number", min: 0, max: 100, half: true, value: m?.got ?? "" }]}
+  const calculate=(v:Values)=>weighted(v.raw,+v.maxRaw,+v.best,+v.outOf);
+  return <Form title={m ? "Edit mark" : "New mark"} fields={[{ k: "name", label: "Quiz, midterm, final…", required: true, value: m?.name }, { k: "outOf", label: "Counts for", type: "number", min: 0, max: 100, required: true, half: true, value: m?.outOf }, { k: "got", label: "You got", type: "number", min: 0, max: 100, half: true, value: m?.got ?? "", when:v=>v.mode!=="raw" },
+    {k:"mode",label:"Scoring",type:"select",value:m?.raw?"raw":"points",options:[["points","Already weighted"],["raw","Convert raw scores"]]},
+    {k:"raw",label:"Scores, separated by commas",value:m?.raw,when:v=>v.mode==="raw"},
+    {k:"maxRaw",label:"Maximum per score",type:"number",min:0,required:true,value:m?.maxRaw,when:v=>v.mode==="raw"},
+    {k:"best",label:"Keep best N (blank for all)",type:"number",min:1,value:m?.best,when:v=>v.mode==="raw"},
+    {k:"minimum",label:"Minimum required (%)",type:"number",min:0,max:100,value:m?.minimum}
+  ]} aid={v=>v.mode==="raw" && v.raw && calculate(v)!==null ? <p>Weighted contribution {calculate(v)} / {v.outOf}</p>:null}
     note={`All parts of a course add up to 100. ${Math.max(0, 100 - others)} left to give out. Leave “You got” empty until you know it.`}
-    check={(v) => { const o = num(v.outOf), g = num(v.got); return o <= 0 ? "“Counts for” should be more than 0." : others + o > 100 ? `That makes ${others + o}. The parts should add up to 100.` : g < 0 || g > o ? `“You got” should be between 0 and ${o}.` : undefined; }}
-    save={(w, v) => { const y = { name: v.name, outOf: num(v.outOf), got: v.got === "" ? null : num(v.got) }; return w.patch("courses", c.id, { items: m ? c.items.map((z, j) => (j === i ? y : z)) : [...c.items, y] }); }}
+    check={(v) => { if(v.mode==="raw" && (Number(v.maxRaw)<=0 || (v.raw && calculate(v)===null))) return "Check scores, maximum and how many to keep."; const o = num(v.outOf), g = v.mode==="raw"?0:num(v.got); return o <= 0 ? "“Counts for” should be more than 0." : others + o > 100 ? `That makes ${others + o}. The parts should add up to 100.` : g < 0 || g > o ? `“You got” should be between 0 and ${o}.` : undefined; }}
+    save={(w, v) => { const y = { name: v.name, outOf: num(v.outOf), minimum:v.minimum?+v.minimum:undefined, ...(v.mode==="raw"?{got:v.raw?calculate(v):null,raw:v.raw,maxRaw:+v.maxRaw,best:v.best?+v.best:undefined}:{got:v.got === "" ? null : num(v.got)}) }; return w.patch("courses", c.id, { items: m ? c.items.map((z, j) => (j === i ? y : z)) : [...c.items, y] }); }}
     remove={m && { label: "Delete mark", run: (w) => w.patch("courses", c.id, { items: c.items.filter((_, j) => j !== i) }) }} />;
 };
 export const BillForm = ({ x }: { x?: Row<"bills"> }) => {

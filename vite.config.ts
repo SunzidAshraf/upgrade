@@ -4,7 +4,11 @@ import { VitePWA } from "vite-plugin-pwa";
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 export default defineConfig(({ mode }) => ({
   base: "./",
-  build: { target: ["chrome105", "firefox110", "safari15.4"], chunkSizeWarningLimit: 600 },
+  build: { rollupOptions:{output:{manualChunks(id){
+    if(id.includes("node_modules/") && /\/(react|react-dom|scheduler)\//.test(id))return "react";
+    if(id.includes("node_modules/zod/"))return "validation";
+    if(id.includes("node_modules/dexie"))return "storage";
+  }}}, target: ["chrome105", "firefox110", "safari15.4"], chunkSizeWarningLimit: 600 },
   worker: { format: "es" },
   define: { __VERSION__: JSON.stringify(version) },
   // The Android app ships every file inside the APK, so it needs no offline cache.

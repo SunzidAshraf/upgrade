@@ -1,6 +1,6 @@
 import "@fontsource-variable/figtree/index.css";
 import "./style.css";
-import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { iso } from "./dates";
 import { reminders } from "./logic";
@@ -21,7 +21,11 @@ import { Review } from "./Reports";
 import { checkUpdate, onUpdate, runUpdate, updateState, updateText } from "./update";
 import { APK, BackupPage, Calendar, Install, Look, More, Reminders, Sections, Tuition, leaveDemo } from "./More";
 
-const PAGES: Record<string, () => ReactNode> = { today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
+import { Privacy } from "./Privacy";
+import { Snapshots } from "./Recovery";
+import { Workspace } from "./Workspace";
+const Tools=lazy(()=>import("./Tools"));
+const PAGES: Record<string, () => ReactNode> = { tools:()=> <Suspense fallback={<p>Opening study tools…</p>}><Tools/></Suspense>, workspace: Workspace, today: Today, upcoming: Upcoming, papers: Papers, groups: Groups, thesis: Thesis, reading: () => <ReadingList />, search: Search, degree: Degree, week: Week, assignments: Assignments, exams: Exams, grades: Grades, more: More, tuition: Tuition, calendar: Calendar, planner: Planner, review: Review, sections: Sections, look: Look, reminders: Reminders, backup: BackupPage, install: Install };
 const tabOf = (r: string) => (/^(papers?|groups?|thesis|research|reading)(-|$)/.test(r) ? "research" : /^(week|assignments|exams|grades|course|studies)(-|$)/.test(r) ? "studies" : r === "today" || r === "upcoming" ? "today" : r === "search" ? "" : "more");
 const clockNow = () => { const d = new Date(); return { today: iso(d), now: d.getHours() * 60 + d.getMinutes() }; };
 
@@ -61,8 +65,8 @@ function UpdateBar() {
   return <div className="demo" style={{ minHeight: 48 }} role="status"><span>{busy ? updateText(u) : `UpGrade ${u.version} is ready`}</span>{!busy && <button className="link" onClick={() => void runUpdate()}>{u.step === "ready" ? "Update" : u.step === "waiting" ? "Finish" : "Try again"}</button>}</div>;
 }
 function Journal({ store }: { store: Store }) {
-  const d = useData(store), s = d?.settings[0];
   const [route, setRoute] = useState(() => location.hash.slice(1) || "today"), [time, setTime] = useState(clockNow);
+  const d=useData(store,route==="today"||route==="more"),s=d?.settings[0];
   const [sheet, setSheet] = useState<ReactNode>(null), [note, setNote] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null);
   const dlg = useRef<HTMLDialogElement>(null), timer = useRef(0), openRef = useRef(false);
   openRef.current = sheet !== null;
@@ -74,7 +78,7 @@ function Journal({ store }: { store: Store }) {
   }, [store, say]);
   useEffect(() => {
     const h = () => { setRoute(location.hash.slice(1) || "today"); setSheet(null); }, t = () => setTime((o) => { const n = clockNow(); return n.now === o.now && n.today === o.today ? o : n; });
-    addEventListener("hashchange", h); document.addEventListener("visibilitychange", t); const i = setInterval(t, 5000);
+    addEventListener("hashchange", h); document.addEventListener("visibilitychange", t); const i = setInterval(()=>{if(!document.hidden)t()}, 5000);
     void onBack(() => { if (openRef.current) { setSheet(null); return true; } return false; });
     return () => { removeEventListener("hashchange", h); document.removeEventListener("visibilitychange", t); clearInterval(i); };
   }, []);
@@ -102,7 +106,7 @@ function Journal({ store }: { store: Store }) {
   const app = useMemo<App | null>(() => (d && s ? { store, d, s, ...time, shown: (k) => !s.hidden.includes(k), act, open: setSheet, close, toast: say } : null), [store, d, s, time, act, close, say]);
   if (!app) return <Boot />;
   const tab = tabOf(route), item = (k: "today" | "research" | "studies" | "more", t: string) => <button onClick={() => go(k)} aria-current={tab === k ? "page" : undefined}><Icon n={k} />{t}</button>;
-  return <Ctx.Provider value={app}>
+  return <Ctx.Provider value={app}><Snapshots/>
     <main><UpdateBar />{store.mode === "demo" && <div className="demo"><span>Demo with made-up data</span><button className="link" onClick={leaveDemo}>Leave</button></div>}<div className="in" key={route}><Screen route={route} /></div></main>
     <nav aria-label="Main"><div className="brand"><Logo simple />UpGrade</div>{item("today", "Today")}{item("research", "Research")}<button className="add" onClick={() => setSheet(<AddSheet key="add" />)} aria-label="Add"><Icon n="plus" /><span>Add</span></button>{item("studies", "Studies")}{item("more", "More")}</nav>
     <dialog ref={dlg} aria-labelledby="dt" onClose={close} onClick={(e) => { if (e.target === dlg.current && !dlg.current.querySelector("form")) close(); }}>{sheet}</dialog>
@@ -129,7 +133,7 @@ function Root() {
   useEffect(() => { if (!mode) return; const s = new Store(mode, mode === "personal" ? copies : undefined); s.start(hidden.current).then(() => { setReady(s); if (mode === "personal") void navigator.storage?.persist?.(); }, (e) => { console.error(e); setFailed(true); }); }, [mode]);
   if (failed) return <NoStorage />;
   if (!mode) return <Welcome choose={(m, h = []) => { hidden.current = h; setMode(m); set(m); if (m === "personal" && isApp) void allowReminders().then((ok) => ok && dispatchEvent(new Event("upgrade-reminders"))); }} />;
-  return ready ? <Journal store={ready} /> : <Boot />;
+  return ready ? mode==="personal"?<Privacy><Journal store={ready}/></Privacy>:<Journal store={ready} /> : <Boot />;
 }
 class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };

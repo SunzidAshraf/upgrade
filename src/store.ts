@@ -24,13 +24,21 @@ export class Store {
     this.db = new Dexie(mode === "demo" ? "upgrade-demo" : "upgrade-personal", { chromeTransactionDurability: "strict" }); // A save counts only once it is on the disk, so a phone that loses power keeps it.
     const keys = (l: Table[]) => Object.fromEntries(l.map((t) => [t, "id"]));
     this.db.version(1).stores({ ...keys(TABLES.filter((t) => !SINCE[t])), recovery: "id" });
-    for (const v of [2, 3]) this.db.version(v).stores(keys(TABLES.filter((t) => SINCE[t] === v)));
+    for (const v of [2, 3, 4, 5]) this.db.version(v).stores(keys(TABLES.filter((t) => SINCE[t] === v)));
+    this.db.version(6).stores({journal:"id,kind"});
   }
   table<T extends Table>(t: T) { return this.db.table(t) as DexieTable<Row<T>, string>; }
-  async read(): Promise<Data> {
+  async read(home = false): Promise<Data> {
     const d = emptyData();
     await this.db.transaction("r", TABLES, async () => {
-      await Promise.all(TABLES.map(async (t) => { (d[t] as unknown[]) = await this.db.table(t).toArray(); }));
+      await Promise.all(TABLES.map(async (t) => {
+        if(home && ["documents","readings","experiments","history","options"].includes(t))return;
+        if(home && t==="journal"){
+          d.journal=await this.table(t).where("kind").anyOf("term","attendance","profile","meeting","decision","standing","funding","revision","publication","goal","study").toArray();
+          return;
+        }
+        (d[t] as unknown[]) = await this.db.table(t).toArray();
+      }));
     });
     return d;
   }
@@ -45,7 +53,7 @@ export class Store {
     return (this.queue = this.queue.then(async () => {
       this.waiting = false;
       const [rev, data] = await this.db.transaction("r", [...TABLES, "recovery"], async () => [await this.rev(), await this.read()] as const);
-      await copies.write(rev % 2, JSON.stringify({ app: "UpGrade", version: 1, savedAt: new Date().toISOString(), rev, data }));
+      await copies.write(rev % 2, JSON.stringify({ app: "UpGrade", version: 2, savedAt: new Date().toISOString(), rev, data }));
     }).catch((e) => console.warn("The second copy could not be written", e)));
   }
   private async newestCopy() {
@@ -87,7 +95,18 @@ export class Store {
         del: async (t, id) => { await keep(t, id); await this.db.table(t).delete(id); },
         all: (t) => this.table(t).toArray(),
       };
-      await fn(w); await this.next();
+      await fn(w);
+      const removed=[];
+      for(const [table,id,old] of before.values()){
+        if(old && !(await this.db.table(table).get(id)))removed.push({table,id,old});
+      }
+      if(removed.length){
+        const bin=this.db.table("recovery");
+        await bin.put({id:"trash-"+new Date().toISOString()+"-"+uid(),removed});
+        const stale=await bin.where("id").startsWith("trash-").reverse().offset(20).primaryKeys();
+        if(stale.length)await bin.bulkDelete(stale);
+      }
+      await this.next();
     });
     void this.copy();
     return async () => {
@@ -98,8 +117,22 @@ export class Store {
       void this.copy();
     };
   }
+  async recoverDeleted(key:string) {
+    if(!key.startsWith("trash-"))throw Error("Invalid recovery entry");
+    await this.db.transaction("rw",[...TABLES,"recovery"],async()=>{
+      const bin=this.db.table("recovery"), item=await bin.get(key);
+      if(!item)throw Error("Entry missing");
+      for(const {table,old} of item.removed as {table:Table;old:unknown}[]){
+        await this.db.table(table).add(schemas[table].parse(old));
+      }
+      const data=await this.read();
+      readBackup(JSON.stringify({app:"UpGrade",version:2,savedAt:"",data}));
+      await bin.delete(key);await this.next();
+    });
+    void this.copy();
+  }
   async backup() {
-    return JSON.stringify({ app: "UpGrade", version: 1, savedAt: new Date().toISOString(), data: await this.read() }, null, 1);
+    return JSON.stringify({ app: "UpGrade", version: 2, savedAt: new Date().toISOString(), data: await this.read() }, null, 1);
   }
   /** Replaces everything after keeping one copy of what was here. All or nothing. */
   async restore(d: Data) {
@@ -125,7 +158,8 @@ export function readBackup(json: string): { data: Data; savedAt: string } {
   let raw: unknown;
   try { raw = JSON.parse(json); } catch { throw new Error("This isn’t a backup file. Choose a file that UpGrade saved."); }
   if ((raw as { app?: string })?.app !== "UpGrade") throw new Error("This isn’t an UpGrade backup.");
-  if (((raw as { version?: number }).version ?? 0) > 1) throw new Error("This backup is from a newer UpGrade. Update the app first.");
+  if (((raw as { version?: number }).version ?? 0) > 2) throw new Error("This backup is from a newer UpGrade. Update the app first.");
+  if ((raw as {version?:number}).version===2 && !Array.isArray((raw as {data?:Data}).data?.journal)) throw Error("The academic records are missing from this backup.");
   const r = Backup.safeParse(raw);
   if (!r.success) throw new Error("This backup is damaged, so nothing was changed.");
   const d = r.data.data as Data;
@@ -135,5 +169,9 @@ export function readBackup(json: string): { data: Data; savedAt: string } {
     throw new Error("Parts of this backup are missing, so nothing was changed.");
   return { data: d, savedAt: r.data.savedAt };
 }
-export const useData = (s: Store) => useLiveQuery(() => s.read(), [s]);
+export function useData(s:Store,home:boolean){
+  const result=useLiveQuery(async()=>({home,data:await s.read(home)}),[s,home]);
+  // Never expose a partial snapshot to a full-data screen.
+  return result && (!result.home || home) ? result.data : undefined;
+}
 export const uid = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;

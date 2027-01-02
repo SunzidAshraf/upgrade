@@ -100,3 +100,26 @@ For Android, run `npm run build:android`, then `gradlew assembleRelease` in `and
 [MIT](LICENSE)
 
 Designed by [Sunzid Ashraf Mahi](https://sunzidashraf.vercel.app).
+
+## MSc workspace on the development branch
+
+Open **Today → My day at a glance** for classes, the next room, assignments, a study suggestion, attendance, grade targets, thesis actions, fees and degree progress. Suggestions use the earliest deadline. The planned finish assumes you pass the scheduled credits. Confirm exceptions and clearance with your department.
+
+1. In **More → Academic records**, add the semester dates and holidays. Choose this semester when editing each existing weekly time. Unlinked times repeat indefinitely. Archive the semester to pause its linked schedule.
+2. In **Studies → Grades**, open a course. Set the attendance policy in Course details, then record each session. Enter attendance marks separately once confirmed. When adding a mark, select raw scores for equally weighted quizzes with the same maximum. Bonus and moderation apply to Grade scenarios only.
+3. Under **Academic records**, add supervisor actions, thesis details and standing decisions. Review entries link to existing readings and metrics link to existing experiments. PDF attachments are limited to 6 MB each and 18 MB in total.
+4. For offline transfers, open **More → Backup and restore → Encrypted copies**. Export on one device, then preview the file with the same passphrase on the other. Open **Recover individual records**, compare differences and copy selected records. Repeat in reverse for changes on the second device. Choosing Restore replaces the whole database. Deletions do not propagate. Keep an external backup before merging.
+5. Automatic encrypted copies retain five versions locally while enabled in the current session. Re-enable after reopening. Only encrypted exports and these versions are encrypted. Ordinary backups and the underlying database remain readable. The optional privacy screen hides the interface and has no in-app passphrase reset.
+
+Version 2 backups require this updated app. It still reads version 1 backups. Keep the older installation and a separate original backup until you have checked the transfer.
+
+## Study tools and performance
+
+* More → Study tools has a focus timer, planned and completed minutes, weekly goals, revision, flashcards, GPA trends and expenses. Keeping the timer open is optional. Return to log completed minutes. The timer has no background alarm.
+* More → Academic calendar shows a month, a week and the selected day. Move an individual event by dragging it onto a day or edit its date. Import single all-day .ics entries only. Their start dates appear in the calendar. They do not cancel classes automatically.
+* Weekly times can have skip dates or a single makeup date. Weekly repetitions of assignments and exams create independent events.
+* Enter any confirmed prerequisites in the semester planner. Checks use completed courses and the CSE791 thesis rule. Confirm exceptional cases with advising.
+* More → Academic records contains publication and dataset records. Grades → course → Course library stores resource URLs and plain text. It does not render mathematical notation or Markdown.
+* Backup and restore keeps the latest 20 deletion batches in local storage outside exported backups. A recovered batch cannot overwrite an existing record. Export encrypted copies separately.
+
+Run node scripts/stress.mjs after the production build. It uses a temporary Chrome profile with synthetic demo data and the service worker disabled. It measures reload until the Today summary appears and navigation until the More heading appears, three times. The benchmark adds 40,100 rows across eight tables. It does not measure cold installation, Android battery use, or frame rate.

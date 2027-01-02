@@ -20,6 +20,8 @@ const counts = z.enum(["core", "elective", "outside", "thesis", "none"]).optiona
 
 // One schema per table. The same schemas check every backup before it is restored.
 export const schemas = {
+  documents: z.object({id, name:text, pdf:z.string().max(8000000).regex(/^JVBERi0[A-Za-z0-9+/]*={0,2}$/)}),
+  journal: z.object({ id, owner: text, kind: z.enum(["attendance","profile","note","term","milestone","thesis","meeting","review","run","standing","decision","study","expense","publication","deck","resource","goal","funding","dataset","revision"]), fields: z.record(z.string().max(60), text) }),
   tasks: z.object({ id, title: text, date, done: z.boolean(), paperId: z.string() }),
   events: z.object({
     id, kind: z.enum(["meeting", "exam", "duty", "assignment"]), title: text, date, time, place: text,
@@ -36,18 +38,18 @@ export const schemas = {
   experiments: z.object({ id, title: text, settings: text, result: text, date, score: z.number().min(-1e9).max(1e9).optional() }),
   chapters: z.object({ id, title: text, progress: pct, order: z.number() }),
   links: z.object({ id, title: text, url: text }),
-  slots: z.object({ id, title: text, day: z.number().int().min(0).max(6), start: time, end: time, place: text, kind: z.enum(["class", "consultation"]) }),
+  slots: z.object({ id, once:date.optional(),skip:text.optional(),termId: id.optional(), courseId: id.optional(), title: text, day: z.number().int().min(0).max(6), start: time, end: time, place: text, kind: z.enum(["class", "consultation"]) }),
   courses: z.object({
     id, code: text, name: text, credits: z.number().min(0).max(30), grade: z.enum(GRADES.map((g) => g[0]) as [string, ...string[]]),
     finished: z.boolean(), semester: text, counts,
-    items: z.array(z.object({ name: text, outOf: z.number().min(0).max(100), got: z.number().min(0).max(100).nullable() })).max(40),
+    items: z.array(z.object({ name: text, raw: text.optional(), maxRaw: z.number().positive().optional(), best: z.number().int().positive().optional(), minimum: pct.optional(), outOf: z.number().min(0).max(100), got: z.number().min(0).max(100).nullable() })).max(40),
   }),
   bills: z.object({ id, name: text, credits: z.number().min(0).max(60), perCredit: money, waiver: pct, semesterFee: money, other: money, order: z.number() }),
   payments: z.object({ id, billId: id, amount: money, date, note: text }),
   dates: z.object({ id, title: text, date }),
   // Sections you might take next semester.
   options: z.object({
-    id, code: text, name: text, teacher: text, credits: z.number().min(0).max(30), must: z.boolean(),
+    id, code: text, name: text, teacher: text, prerequisites:text.optional(), credits: z.number().min(0).max(30), must: z.boolean(),
     meets: z.array(z.object({ day: z.number().int().min(0).max(6), start: time, end: time, room: text })).min(1).max(14),
   }),
   // What was finished and when, for the group report and the semester review.
@@ -70,9 +72,9 @@ export type Settings = Row<"settings">;
 export const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Data;
 
 /** Tables added after version 1.0, with the version of the storage that brought them. Older backups do not have them. */
-export const SINCE: Partial<Record<Table, number>> = { options: 2, history: 2, degree: 3, plans: 3, readings: 3 };
+export const SINCE: Partial<Record<Table, number>> = { documents: 5, journal: 4, options: 2, history: 2, degree: 3, plans: 3, readings: 3 };
 const shape = Object.fromEntries(TABLES.map((t) => { const rows = z.array(schemas[t]).max(20000); return [t, SINCE[t] ? rows.default([]) : rows]; })) as unknown as { [T in Table]: z.ZodArray<(typeof schemas)[T]> };
-export const Backup = z.object({ app: z.literal("UpGrade"), version: z.literal(1), savedAt: z.string(), data: z.object(shape) });
+export const Backup = z.object({ app: z.literal("UpGrade"), version: z.union([z.literal(1),z.literal(2)]), savedAt: z.string(), data: z.object(shape) });
 
 export const SECTIONS: [string, string][] = [
   ["papers", "Papers and projects"], ["groups", "Research groups"], ["thesis", "Thesis"], ["reading", "Reading list"],

@@ -1,3 +1,5 @@
+import { Brief } from "./Workspace";
+import { inSession } from "./academic";
 import { useEffect, useState } from "react";
 import { clock, countdown, daysBetween, longDay, minutes, parse } from "./dates";
 import { backupDue, byTime, eventShown, eventTitle, nextMeeting, weeksAhead } from "./logic";
@@ -30,7 +32,7 @@ export function Today() {
     return () => { document.removeEventListener("visibilitychange", f); removeEventListener("upgrade-reminders", f); };
   }, [s.reminders, store]);
   const items: Item[] = [
-    ...(shown("week") ? d.slots.filter((c) => c.day === parse(today).getDay()).map((c): Item => ({ key: c.id, start: c.start, end: c.end, title: c.title, sub: c.place, icon: c.kind === "class" ? "studies" : "meeting", open: () => open(<SlotForm x={c} />) })) : []),
+    ...(shown("week") ? d.slots.filter((c) => c.day === parse(today).getDay() && inSession(d,c,today)).map((c): Item => ({ key: c.id, start: c.start, end: c.end, title: c.title, sub: c.place, icon: c.kind === "class" ? "studies" : "meeting", open: () => open(<SlotForm x={c} />) })) : []),
     ...d.events.filter((e) => e.date === today && eventShown(e, d, s.hidden)).map((e): Item => ({
       key: e.id, start: e.time, end: e.time, title: eventTitle(e, d), sub: [{ meeting: "", exam: "My exam", duty: "Exam duty", assignment: "Due" }[e.kind], e.place].filter(Boolean).join(". "), icon: e.kind, done: e.done,
       plan: d.groups.some((g) => g.id === e.owner), open: () => (d.groups.some((g) => g.id === e.owner) ? go(`group-${e.owner}`) : d.papers.some((p) => p.id === e.owner) ? go(`paper-${e.owner}`) : e.owner === "thesis" ? go("thesis") : open(editEvent(e))),
@@ -51,6 +53,7 @@ export function Today() {
       <div className="col">
         {top ? <Hero art><p>{current ? `Now, until ${clock(current.end)}` : `Next, ${countdown(minutes(top.start) - now)}`}</p><h2>{top.title}</h2><p>{clock(top.start)}{top.sub && `, ${top.sub}`}</p><button className="btn" onClick={top.open}>{top.plan ? "Open meeting plan" : "Open"}</button></Hero>
           : <Hero art><h2>{items.length ? "Done for today" : "Nothing scheduled today"}</h2><p>{items.length ? "Nothing else on the schedule." : "Use Add for meetings and exams, or set up your week."}</p>{!d.slots.length && shown("week") && <button className="btn" onClick={() => go("week")}>Set up my week</button>}</Hero>}
+        <Brief />
         {items.length > 0 && <Section title="Schedule"><List>{items.flatMap((x, i) => [
           ...(i === firstAhead ? [line] : []),
           <button key={x.key} className={`row ${x.done || (minutes(x.end) <= now && x !== current) ? "past" : ""}`} onClick={x.open}><span className="time">{clock(x.start)}</span><span className="g"><h3>{x.title}</h3>{x.sub && <small>{x.sub}</small>}</span><Ic n={x.icon} /></button>,

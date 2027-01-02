@@ -1,4 +1,5 @@
-import { addDays, daysBetween, dayLabel, clock, minutes, monthShort, parse } from "./dates";
+import { occurrences } from "./academic";
+import { iso, addDays, daysBetween, dayLabel, clock, minutes, monthShort, parse } from "./dates";
 import { GRADES, type Data, type Row } from "./model";
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -79,18 +80,30 @@ export function reminders(d: Data, now: Date): Reminder[] {
   const s = d.settings[0];
   if (!s?.reminders) return [];
   const out: Reminder[] = [];
+  const once: Reminder[] = [];
   if (!s.hidden.includes("week"))
     for (const c of d.slots) {
+      if (c.termId || c.once || c.skip) {
+        for (const day of occurrences(d,c,iso(now),addDays(iso(now),365)))
+          once.push({ title:c.title, body:[clock(c.start),c.place].filter(Boolean).join(" · "), at:new Date(+parse(day,c.start)-3600000) });
+        continue;
+      }
       let m = minutes(c.start) - 60, day = c.day;
       if (m < 0) { m += 1440; day = (day + 6) % 7; }
       out.push({ title: c.title, body: `Starts at ${clock(c.start)}${c.place ? `. ${c.place}` : ""}`, weekly: { weekday: day + 1, hour: Math.floor(m / 60), minute: m % 60 } });
     }
-  const once: Reminder[] = [];
   for (const e of d.events) {
     if (e.done || !eventShown(e, d, s.hidden)) continue;
     const title = eventTitle(e, d), where = e.place ? `. ${e.place}` : "", start = parse(e.date, e.time);
     once.push({ title: `Tomorrow: ${title}`, body: `${KIND[e.kind]}, ${clock(e.time)}${where}`, at: parse(addDays(e.date, -1), s.dayBefore) });
     if (e.kind === "meeting" || e.kind === "duty") once.push({ title, body: `Starts at ${clock(e.time)}${where}`, at: new Date(start.getTime() - 36e5) });
+  }
+  for(const {kind,fields:v} of d.journal){
+    const day=kind==="funding"&&v.status==="Pending"&&!s.hidden.includes("tuition")?v.date:
+      kind==="publication"&&!s.hidden.includes("thesis")?v.deadline:
+      kind==="revision"&&v.status!=="Ready"&&!s.hidden.includes("grades")?v.date:"";
+    if(!day)continue;
+    for(const days of [1,3])once.push({title:v.title,body:"Due in "+days+(days===1?" day":" days"),at:parse(addDays(day,-days),s.dayBefore)});
   }
   // Android allows 500 alarms per app. Keep the soonest ones; the rest are set when the app is next opened.
   return [...out, ...once.filter((r) => r.at! > now).sort((a, b) => +a.at! - +b.at!)].slice(0, 400);

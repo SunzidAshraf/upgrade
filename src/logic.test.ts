@@ -120,7 +120,7 @@ describe("storage", () => {
     const bad = (f: (g: typeof good) => void) => { const g = structuredClone(good); f(g); return () => readBackup(JSON.stringify(g)); };
     expect(() => readBackup("hello")).toThrow("isn’t a backup");
     expect(bad((g) => { g.app = "Other"; })).toThrow("isn’t an UpGrade");
-    expect(bad((g) => { g.version = 2; })).toThrow("newer");
+    expect(bad((g) => { g.version = 3; })).toThrow("newer");
     expect(bad((g) => { g.data.papers[0].code = 500; })).toThrow("damaged");
     expect(bad((g) => { g.data.papers.push(g.data.papers[0]); })).toThrow("repeated");
     expect(bad((g) => { g.data.groups = []; })).toThrow("missing");

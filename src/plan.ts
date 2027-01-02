@@ -1,3 +1,4 @@
+import { inSession } from "./academic";
 import { addDays, daysBetween, minutes, parse } from "./dates";
 import { marks } from "./logic";
 import { GRADES, type Data, type Row } from "./model";
@@ -37,7 +38,7 @@ export function freeTimes(d: Data, from: string, skip = "", length = 60) {
     const date = addDays(from, i), day = parse(date).getDay();
     if (day === 5) continue;
     const busy = [
-      ...d.slots.filter((s) => s.day === day).map((s) => [minutes(s.start), minutes(s.end)]),
+      ...d.slots.filter((s) => s.day === day && inSession(d,s,date)).map((s) => [minutes(s.start), minutes(s.end)]),
       ...d.events.filter((e) => e.date === date && !e.done && e.kind !== "assignment" && e.id !== skip).map((e) => [minutes(e.time), minutes(e.time) + (e.kind === "meeting" ? 60 : 120)]),
     ];
     for (const [a, b, liked] of [[540, 780, 660], [780, 1200, 900]]) {
@@ -59,7 +60,7 @@ export function studyDays(d: Data, today: string, due: string, steps: number) {
   const span = Math.max(1, daysBetween(today, due)), days = Array.from({ length: span }, (_, i) => addDays(today, i));
   const load = (date: string) => {
     const day = parse(date).getDay();
-    return d.slots.filter((s) => s.day === day).reduce((a, s) => a + (minutes(s.end) - minutes(s.start)) / 60, 0) + d.events.filter((e) => e.date === date && !e.done).length * 2 + d.tasks.filter((t) => t.date === date && !t.done).length;
+    return d.slots.filter((s) => s.day === day && inSession(d,s,date)).reduce((a, s) => a + (minutes(s.end) - minutes(s.start)) / 60, 0) + d.events.filter((e) => e.date === date && !e.done).length * 2 + d.tasks.filter((t) => t.date === date && !t.done).length;
   };
   return Array.from({ length: steps }, (_, i) => {
     const a = Math.min(span - 1, Math.floor((i * span) / steps)), b = Math.max(a + 1, Math.floor(((i + 1) * span) / steps));

@@ -1,3 +1,4 @@
+import { occurrences } from "./academic";
 import { addDays, minutes, parse } from "./dates";
 import { eventShown, eventTitle } from "./logic";
 import type { Data, Row } from "./model";
@@ -31,6 +32,11 @@ export function calendarFile(d: Data, today: string, until: string, alarms: bool
   };
   if (!s.hidden.includes("week"))
     for (const c of d.slots) {
+      if (c.termId || c.once || c.skip) {
+        for (const date of occurrences(d,c,today,until))
+          add(c.id+"-"+date,c.title,c.place,[`DTSTART:${stamp(date,c.start)}`,`DTEND:${stamp(date,c.end)}`],[60]);
+        continue;
+      }
       const first = addDays(today, (c.day - parse(today).getDay() + 7) % 7);
       if (first > until) continue;
       add(c.id, c.title, c.place, [`DTSTART:${stamp(first, c.start)}`, `DTEND:${stamp(first, c.end)}`, `RRULE:FREQ=WEEKLY;UNTIL=${stamp(until, "23:59")}`], [60]);
@@ -44,3 +50,18 @@ export function calendarFile(d: Data, today: string, until: string, alarms: bool
   return { text, count };
 }
 const title = (e: Row<"events">, d: Data) => `${{ meeting: "", exam: "Exam: ", duty: "Exam duty: ", assignment: "Due: " }[e.kind]}${eventTitle(e, d)}`;
+
+/** Read single all-day events only. Never infer the timezone of a timed event. */
+export function academicDates(text:string){
+  const dates=new Map<string,{title:string;date:string}>();
+  for(const block of text.replace(/\r?\n[ \t]/g,"").replaceAll("\r","").split("BEGIN:VEVENT").slice(1)){
+    const entry=block.split("END:VEVENT")[0];
+    if(/^RRULE:|^STATUS:CANCELLED/m.test(entry))continue;
+    const match=entry.match(/^DTSTART(?:;VALUE=DATE)?:(\d{4})(\d\d)(\d\d)$/m);
+    const title=entry.match(/^SUMMARY(?:;[^:]*)?:(.+)$/m)?.[1].replace(/\\([,;])/g,"$1").trim();
+    if(!match||!title||title.length>300)continue;
+    const date=match.slice(1).join("-");
+    if(addDays(date,0)===date)dates.set(date+title,{date,title});
+  }
+  return [...dates.values()];
+}

@@ -27,9 +27,9 @@ const ROUTES = ["today", "upcoming", "papers", "paper-p1", "paper-p3", "groups",
 // Small iPhone, Android, iPhone, sideways iPhone, unfolded phone, iPad mini, iPad, sideways iPad, laptop
 for (const [w, h] of [[320, 568], [360, 740], [393, 852], [852, 393], [673, 841], [744, 1133], [820, 1180], [1180, 820], [1440, 900]])
   for (const colorScheme of ["light", "dark"] as const)
-    test(`every screen fits at ${w}x${h} in ${colorScheme}`, async ({ browser }) => {
+    test(`every screen fits at ${w}x${h} in ${colorScheme}`, async ({ browser, baseURL }) => {
       test.slow(); // It opens every screen and most panels.
-      const page = await (await browser.newContext({ viewport: { width: w, height: h }, colorScheme, reducedMotion: "reduce", baseURL: "http://localhost:4180" })).newPage();
+      const page = await (await browser.newContext({ viewport: { width: w, height: h }, colorScheme, reducedMotion: "reduce", baseURL })).newPage();
       const bad: string[] = [];
       page.on("pageerror", (e) => bad.push(String(e)));
       await page.clock.setFixedTime(NOW);
@@ -231,7 +231,7 @@ test("hidden sections disappear everywhere and come back", async ({ page }) => {
   await page.locator("nav .add").click();
   await expect(page.locator(".pick button")).toHaveText(["Task", "Meeting", "Exam"]);
 });
-test("backup moves everything to another browser; bad files change nothing", async ({ page, browser }) => {
+test("backup moves everything to another browser; bad files change nothing", async ({ page, browser, baseURL }) => {
   await personal(page);
   await add(page, "Assignment");
   await dialog(page).getByLabel("Course and assignment").fill("CSE754 report");
@@ -241,7 +241,7 @@ test("backup moves everything to another browser; bad files change nothing", asy
   await dialog(page).getByRole("button", { name: "Yes, it saved" }).click();
   await expect(page.getByRole("heading", { name: "Backed up today" })).toBeVisible();
   const json = readFileSync((await file.path())!, "utf8");
-  const other = await (await browser.newContext({ baseURL: "http://localhost:4180" })).newPage();
+  const other = await (await browser.newContext({ baseURL })).newPage();
   await other.clock.setFixedTime(NOW);
   await personal(other);
   await show(other, "backup");
